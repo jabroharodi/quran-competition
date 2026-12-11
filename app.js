@@ -286,9 +286,14 @@ function renderQuranSurah(surah, startingAyah) {
   quranVerses.replaceChildren();
   expectedWordSpans = [];
 
-  const ayahs = surah.ayahs.filter(
-    ayah => ayah.numberInSurah >= startingAyah
+  const ayahs = (surah.ayahs || []).filter(
+    ayah => Number(ayah.numberInSurah) >= Number(startingAyah)
   );
+
+  if (!ayahs.length) {
+    quranVerses.textContent = "No verses were returned for this reading. Please choose another Surah or starting Ayah.";
+    return;
+  }
 
   ayahs.forEach(ayah => {
     const line = document.createElement("span");
@@ -753,13 +758,18 @@ function startRecitation() {
 async function loadQuranReader(surahNumber, startingAyah, quranMode = "surah", riwaya = "hafs") {
   const key = `${quranMode}:${surahNumber}:${startingAyah}:${riwaya}`;
 
+  // The host click handler and Firestore listener may call this together.
+  // Never clear a reader that has already loaded with these exact settings.
+  if (loadedReaderKey === key) {
+    quranReader.hidden = false;
+    return;
+  }
+
   quranReader.hidden = false;
   currentQuranMode = quranMode;
   if (fullQuranControls) fullQuranControls.hidden = quranMode !== "full";
   readerTitle.textContent = "📖 Quran Reader — Loading...";
   quranVerses.textContent = "Loading surah...";
-
-  if (loadedReaderKey === key) return;
 
   stopRecitation(false);
   loadedReaderKey = key;
@@ -782,7 +792,7 @@ async function loadQuranReader(surahNumber, startingAyah, quranMode = "surah", r
           englishName: surahsByNumber.get(number)?.englishName || `Surah ${number}`,
           name: surahsByNumber.get(number)?.name || "",
           ayahs: chapter.verses.map(verse => ({
-            numberInSurah: verse.id,
+            numberInSurah: Number(verse.id),
             text: verse.text
           }))
         };
@@ -953,7 +963,11 @@ function openLobby(lobbyId) {
         startAyahInput.disabled = lobby.quranMode === "full";
       }
 
-      if (riwayaSelect) riwayaSelect.value = lobby.riwaya || "hafs";
+      if (riwayaSelect) {
+        riwayaSelect.value = lobby.riwaya || "hafs";
+        const readingStatus = document.getElementById("riwaya-status");
+        if (readingStatus) readingStatus.textContent = `Selected reading: ${riwayaSelect.value === "warsh" ? "Warsh" : "Hafs"}`;
+      }
 
       currentLobbyOwnerId = lobby.ownerId;
 
@@ -1249,6 +1263,14 @@ joinLobbyBtn.addEventListener(
     }
   }
 );
+
+riwayaSelect?.addEventListener("change", () => {
+  const selected = riwayaSelect.value === "warsh" ? "Warsh" : "Hafs";
+  const message = `Selected reading: ${selected}. Save Quran Settings or start the competition to apply it.`;
+  const readingStatus = document.getElementById("riwaya-status");
+  if (readingStatus) readingStatus.textContent = message;
+  if (status) status.textContent = message;
+});
 
 // SAVE QURAN SETTINGS
 saveSurahBtn.addEventListener(

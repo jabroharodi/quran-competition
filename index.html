@@ -10,6 +10,14 @@
 <body>
 
   <header>
+    <div class="header-tools" aria-label="Website language">
+      <label for="language-select">Language</label>
+      <select id="language-select" name="language" aria-label="Choose website language">
+        <option value="en" selected>🇬🇧 English</option>
+        <option value="nl">🇳🇱 Nederlands</option>
+        <option value="ar">🇸🇦 العربية</option>
+      </select>
+    </div>
     <h1>☪ Quran Competition</h1>
     <p>Read Quran. Compete. Improve together.</p>
   </header>
@@ -77,10 +85,13 @@
         <div id="owner-controls" hidden>
           <h3>Competition Settings</h3>
           <label for="riwaya-select">Quran recitation (Riwaya):</label>
-          <select id="riwaya-select">
-            <option value="hafs">Hafs</option>
+          <select id="riwaya-select" name="riwaya" aria-describedby="riwaya-status">
+            <option value="hafs" selected>Hafs</option>
             <option value="warsh">Warsh</option>
           </select>
+          <p id="riwaya-status" class="selection-status" role="status" aria-live="polite">
+            Selected reading: Hafs
+          </p>
 
           <label for="surah-select">Choose your challenge:</label>
           <select id="surah-select">
