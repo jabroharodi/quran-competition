@@ -108,6 +108,7 @@ let currentUser = null;
 let currentLobbyId = null;
 let currentLobbyOwnerId = null;
 let currentMembersCount = 0;
+let isStartingCompetition = false;
 let loadedReaderKey = null;
 let surahsByNumber = new Map();
 
@@ -887,6 +888,7 @@ function closeLobby() {
   currentLobbyId = null;
   currentLobbyOwnerId = null;
   currentMembersCount = 0;
+  isStartingCompetition = false;
   loadedReaderKey = null;
   displayedWinnerId = null;
   currentQuranMode = "surah";
@@ -1002,12 +1004,13 @@ function openLobby(lobbyId) {
         startCompetitionBtn.disabled = true;
 
       } else if (lobby.status === "waiting") {
-        lobbyStatus.textContent =
-          "Waiting for players...";
+        if (!isStartingCompetition) {
+          lobbyStatus.textContent = "Waiting for players...";
+          startCompetitionBtn.disabled = false;
+          startCompetitionBtn.textContent = "Start Competition";
+        }
 
         competitionSection.hidden = true;
-        startCompetitionBtn.disabled = false;
-        startCompetitionBtn.textContent = "Start Competition";
       } else if (lobby.status === "finished") {
         startCompetitionBtn.disabled = true;
         competitionSection.hidden = false;
@@ -1053,8 +1056,8 @@ function openLobby(lobbyId) {
         membersList.appendChild(li);
       });
 
-      lobbyStatus.textContent =
-        "Players in lobby: " + snapshot.size;
+      // Keep lobbyStatus for start/running messages; the member list itself
+      // already displays who is in the lobby.
     },
 
     error => {
@@ -1296,7 +1299,13 @@ saveSurahBtn.addEventListener(
 
 // START COMPETITION
 if (startCompetitionBtn) {
-  startCompetitionBtn.addEventListener("click", async () => {
+  // Avoid accidental form submission or page reload.
+  startCompetitionBtn.type = "button";
+
+  startCompetitionBtn.addEventListener("click", async event => {
+    event.preventDefault();
+    if (isStartingCompetition) return;
+
     if (!currentUser || !currentLobbyId) {
       const message = "Open or create a lobby before starting.";
       if (lobbyStatus) lobbyStatus.textContent = message;
@@ -1311,51 +1320,43 @@ if (startCompetitionBtn) {
       return;
     }
 
-    const buttonLabel = startCompetitionBtn.textContent;
+    const lobbyIdAtStart = currentLobbyId;
+    const ownerUidAtStart = currentUser.uid;
+    const buttonLabel = startCompetitionBtn.textContent || "Start Competition";
+    isStartingCompetition = true;
     startCompetitionBtn.disabled = true;
     startCompetitionBtn.textContent = "Starting...";
-    if (lobbyStatus) lobbyStatus.textContent = "Starting competition...";
-    if (status) status.textContent = "Starting competition...";
+    if (lobbyStatus) lobbyStatus.textContent = "Starting competition… please wait.";
+    if (status) status.textContent = "Saving competition settings…";
 
     try {
-      // Make sure the Surah list has finished loading before reading the selection.
+      if (!surahsByNumber.size) await loadSurahs();
       if (!surahsByNumber.size) {
-        await loadSurahs();
+        throw new Error("The Surah list did not load. Check your internet connection and refresh the page.");
       }
-      if (!surahsByNumber.size) {
-        throw new Error("The Surah list could not be loaded. Refresh the page and try again.");
+      if (!surahSelect || !riwayaSelect) {
+        throw new Error("The competition settings are missing from the page. Refresh the website.");
       }
-
-      if (!surahSelect.value) {
-        surahSelect.value = "1";
-      }
+      if (!surahSelect.value) surahSelect.value = "1";
 
       const settings = getSelectedQuranSettings();
-      // Capture the selected reading before the async transaction starts. This exact
-      // value is written to the shared lobby document and read by every participant.
-      const selectedRiwaya = riwayaSelect?.value === "warsh" ? "warsh" : "hafs";
-      settings.riwaya = selectedRiwaya;
-      const lobbyIdAtStart = currentLobbyId;
+      settings.riwaya = riwayaSelect.value === "warsh" ? "warsh" : "hafs";
       const lobbyRef = doc(db, "lobbies", lobbyIdAtStart);
       const runId = (globalThis.crypto && typeof globalThis.crypto.randomUUID === "function")
         ? globalThis.crypto.randomUUID()
-        : `${Date.now()}-${currentUser.uid}`;
+        : `${Date.now()}-${ownerUidAtStart}`;
 
-      // Transaction makes the state change atomic and gives a clear error if the lobby vanished.
+      if (status) status.textContent = "Confirming host permissions…";
       await runTransaction(db, async transaction => {
         const lobbySnapshot = await transaction.get(lobbyRef);
-        if (!lobbySnapshot.exists()) {
-          throw new Error("This lobby no longer exists.");
-        }
+        if (!lobbySnapshot.exists()) throw new Error("This lobby no longer exists. Create a new lobby.");
         const lobbyData = lobbySnapshot.data();
-        if (lobbyData.ownerId !== currentUser.uid) {
-          throw new Error("Only the host can start this competition.");
+        if (lobbyData.ownerId !== ownerUidAtStart) {
+          throw new Error("Your account is not the host of this lobby. Rejoin as the owner.");
         }
-        if (lobbyData.status === "started") {
-          throw new Error("This competition has already started.");
-        }
+        if (lobbyData.status === "started") throw new Error("This competition has already started.");
         if (lobbyData.status !== "waiting") {
-          throw new Error("This lobby is not ready to start a competition.");
+          throw new Error(`This lobby cannot be started because its status is "${lobbyData.status || "unknown"}".`);
         }
         transaction.update(lobbyRef, {
           ...settings,
@@ -1369,16 +1370,28 @@ if (startCompetitionBtn) {
         });
       });
 
-      if (lobbyStatus) lobbyStatus.textContent = "Competition started! Loading the Quran for all players...";
-      if (status) status.textContent = "Competition started!";
+      // Move the host immediately. Other players are moved by their Firestore listener.
+      competitionSection.hidden = false;
+      competitionStatus.textContent = "The competition has started. Get ready!";
+      lobbyStatus.textContent = "Competition started! Loading the Quran for all players…";
+      if (status) status.textContent = "Competition started successfully!";
       startCompetitionBtn.textContent = "Competition Started";
+      await loadQuranReader(settings.quranSurahNumber, settings.startingAyah, settings.quranMode, settings.riwaya);
     } catch (error) {
       console.error("Could not start competition:", error);
-      const message = `Could not start competition: ${error?.message || "Unknown error"}`;
+      const details = error?.code
+        ? `${error.code}: ${error.message || "Unknown Firebase error"}`
+        : (error?.message || "Unknown error");
+      const message = `Could not start competition: ${details}`;
       if (lobbyStatus) lobbyStatus.textContent = message;
       if (status) status.textContent = message;
       startCompetitionBtn.disabled = false;
-      startCompetitionBtn.textContent = buttonLabel || "Start Competition";
+      startCompetitionBtn.textContent = buttonLabel;
+    } finally {
+      isStartingCompetition = false;
+      if (startCompetitionBtn.textContent !== "Competition Started") {
+        startCompetitionBtn.disabled = false;
+      }
     }
   });
 }
