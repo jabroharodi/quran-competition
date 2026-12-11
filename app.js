@@ -520,21 +520,16 @@ function showCompetitionResult(winnerId, winnerName) {
   resultOverlay.classList.toggle("is-winner", didWin);
   resultOverlay.classList.toggle("is-loser", !didWin);
 
-  if (didWin) {
-    resultIcon.textContent = "🏆";
-    resultEyebrow.textContent = "VICTORY";
-    resultTitle.textContent = "YOU WON!";
-    resultMessage.textContent = `Amazing recitation! You are the winner of this Quran competition.`;
-    resultCloseBtn.textContent = "Celebrate";
-    playGameSound("win");
-  } else {
-    resultIcon.textContent = "🥲";
-    resultEyebrow.textContent = "MATCH FINISHED";
-    resultTitle.textContent = "YOU LOST!";
-    resultMessage.textContent = `${winnerName || "Your opponent"} won the competition. Better luck next time!`;
-    resultCloseBtn.textContent = "Back to lobby";
-    playGameSound("slap");
-  }
+  const displayName = winnerName || "Player";
+  resultIcon.textContent = "🏆";
+  resultEyebrow.textContent = "COMPETITION FINISHED";
+  resultTitle.textContent = "MashaAllah!";
+  resultMessage.textContent = didWin
+    ? `MashaAllah ${displayName}! You are the winner of this Quran competition.`
+    : `MashaAllah ${displayName}! is the winner of this Quran competition.`;
+  resultCloseBtn.textContent = didWin ? "Celebrate" : "Back to lobby";
+  if (didWin) playGameSound("win");
+  else playGameSound("slap");
 }
 
 async function refreshFullQuranProgress() {
@@ -1007,6 +1002,7 @@ function openLobby(lobbyId) {
 
         competitionSection.hidden = true;
         startCompetitionBtn.disabled = false;
+        startCompetitionBtn.textContent = "Start Competition";
       } else if (lobby.status === "finished") {
         startCompetitionBtn.disabled = true;
         competitionSection.hidden = false;
@@ -1297,54 +1293,50 @@ saveSurahBtn.addEventListener(
 startCompetitionBtn.addEventListener(
   "click",
   async () => {
-    if (!currentUser || !currentLobbyId) return;
+    if (!currentUser || !currentLobbyId) {
+      if (lobbyStatus) lobbyStatus.textContent = "Open or create a lobby before starting.";
+      return;
+    }
 
-    if (
-      currentUser.uid !== currentLobbyOwnerId
-    ) {
-      status.textContent =
-        "Only the owner can start!";
-
+    if (currentUser.uid !== currentLobbyOwnerId) {
+      const message = "Only the host can start the competition.";
+      if (lobbyStatus) lobbyStatus.textContent = message;
+      status.textContent = message;
       return;
     }
 
     startCompetitionBtn.disabled = true;
-
-    status.textContent =
-      "Starting competition...";
+    startCompetitionBtn.textContent = "Starting…";
+    if (lobbyStatus) lobbyStatus.textContent = "Starting competition…";
 
     try {
-      const settings =
-        getSelectedQuranSettings();
+      // If the host has not selected a Surah yet, use the first available Surah.
+      if ((!surahSelect.value || surahSelect.value === "") && surahsByNumber.size) {
+        surahSelect.value = "1";
+      }
+      const settings = getSelectedQuranSettings();
+      const lobbyRef = doc(db, "lobbies", currentLobbyId);
 
-      await updateDoc(
-        doc(db, "lobbies", currentLobbyId),
-        {
-          ...settings,
-          status: "started",
-          winnerUid: null,
-          winnerName: null,
-          winnerScore: null,
-          winnerFinishedAt: null,
-          competitionRunId: crypto.randomUUID(),
-          startedAt: serverTimestamp()
-        }
-      );
+      await updateDoc(lobbyRef, {
+        ...settings,
+        status: "started",
+        winnerUid: null,
+        winnerName: null,
+        winnerScore: null,
+        winnerFinishedAt: null,
+        competitionRunId: crypto.randomUUID(),
+        startedAt: serverTimestamp()
+      });
 
-      status.textContent =
-        "Competition started!";
-
+      if (lobbyStatus) lobbyStatus.textContent = "Competition started! The Quran reader is loading for all players.";
+      status.textContent = "Competition started!";
     } catch (error) {
-      console.error(
-        "Could not start competition:",
-        error
-      );
-
-      status.textContent =
-        "Could not start competition: " +
-        error.message;
-
+      console.error("Could not start competition:", error);
+      const message = "Could not start: " + (error?.message || "Please check your connection and Firestore permissions.");
+      if (lobbyStatus) lobbyStatus.textContent = message;
+      status.textContent = message;
       startCompetitionBtn.disabled = false;
+      startCompetitionBtn.textContent = "Start Competition";
     }
   }
 );

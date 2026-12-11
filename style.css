@@ -217,3 +217,35 @@ footer { margin-top: auto; padding: 25px; color: #65796a; font-size: 12px; lette
 .full-quran-controls { max-width: 470px; margin: 18px auto; padding: 15px; border: 1px solid rgba(156,255,87,.2); border-radius: 15px; background: rgba(156,255,87,.045); text-align: left; }
 .full-quran-controls label { margin-top: 0; color: var(--green); font-size: 13px; }
 .full-quran-controls p { margin-bottom: 0; }
+
+
+/* Winner celebration: bold red theme for every participant */
+.result-overlay.is-winner .result-card,
+.result-overlay.is-loser .result-card {
+  background: linear-gradient(145deg, rgba(75, 4, 17, .98), rgba(20, 2, 8, .99));
+  border: 1px solid rgba(255, 65, 85, .72);
+  box-shadow: 0 25px 100px rgba(0,0,0,.62), 0 0 75px rgba(255, 20, 55, .35);
+}
+.result-overlay.is-winner .result-eyebrow,
+.result-overlay.is-loser .result-eyebrow { color: #ff9aa8; }
+.result-overlay.is-winner .result-card p:not(.result-eyebrow),
+.result-overlay.is-loser .result-card p:not(.result-eyebrow) { color: #ffe0e5; }
+.result-overlay.is-winner .result-card h2,
+.result-overlay.is-loser .result-card h2 {
+  color: #fff;
+  text-shadow: 0 0 24px rgba(255, 30, 65, .8);
+}
+.result-overlay.is-winner .result-card button,
+.result-overlay.is-loser .result-card button {
+  background: #d7193f;
+  color: #fff;
+}
+.result-overlay .result-confetti {
+  opacity: .75;
+  background-size: 55px 70px, 85px 95px, 115px 90px;
+  animation: winnerConfetti 5s linear infinite;
+}
+@keyframes winnerConfetti {
+  from { transform: translateY(-18%) rotate(0deg); }
+  to { transform: translateY(28%) rotate(24deg); }
+}
