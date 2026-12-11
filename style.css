@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=DM+Sans:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800&display=swap');
 
 :root {
   color-scheme: dark;
@@ -115,8 +115,15 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 25px 0; }
   font-size: clamp(23px, 4vw, 31px); overflow-wrap: anywhere;
   box-shadow: inset 0 0 35px rgba(156,255,87,.025);
 }
-.quran-ayah { display: inline; }
-.quran-word { display: inline; border-radius: 6px; padding: 1px 3px; transition: color .18s, background .18s, text-shadow .18s; }
+.quran-ayah {
+  display: inline;
+  font-family: 'Amiri', 'Noto Naskh Arabic', serif;
+  font-size: clamp(1.55rem, 3.8vw, 2rem);
+  line-height: 2.25;
+  direction: rtl;
+  unicode-bidi: isolate;
+}
+.quran-word { font-family: inherit; display: inline; border-radius: 6px; padding: 1px 3px; transition: color .18s, background .18s, text-shadow .18s; }
 .quran-word.correct { color: #8bffb4; background: rgba(42,220,112,.13); text-shadow: 0 0 13px rgba(85,255,151,.2); }
 .quran-word.unsure { color: #ffdb77; background: rgba(255,195,55,.12); }
 .quran-word.incorrect { color: #ff7c8b; background: rgba(255,55,80,.15); }

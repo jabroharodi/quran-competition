@@ -67,6 +67,7 @@ const ownerControls = document.getElementById("owner-controls");
 const startCompetitionBtn = document.getElementById("start-competition-btn");
 
 const surahSelect = document.getElementById("surah-select");
+const riwayaSelect = document.getElementById("riwaya-select");
 const startAyahInput = document.getElementById("start-ayah");
 const saveSurahBtn = document.getElementById("save-surah-btn");
 
@@ -206,6 +207,7 @@ function getSelectedQuranSettings() {
   if (surahSelect?.value === "full") {
     return {
       quranMode: "full",
+      riwaya: riwayaSelect?.value || "hafs",
       quranSurahNumber: 0,
       quranSurahName: "Full Quran",
       startingAyah: 1
@@ -223,6 +225,7 @@ function getSelectedQuranSettings() {
 
   return {
     quranMode: "surah",
+    riwaya: riwayaSelect?.value || "hafs",
     quranSurahNumber: surah.number,
     quranSurahName: surah.englishName,
     startingAyah
@@ -292,7 +295,10 @@ function renderQuranSurah(surah, startingAyah) {
     line.dir = "rtl";
     line.lang = "ar";
 
-    const words = arabicWords(ayah.text);
+    // Keep the original Uthmani Quran text for display so all tashkeel
+    // (harakat, shaddah, madd signs, etc.) remain visible.
+    // Arabic normalization is used only later when comparing speech recognition.
+    const words = String(ayah.text || "").trim().split(/\s+/).filter(Boolean);
 
     words.forEach((word, index) => {
       const wordSpan = document.createElement("span");
@@ -458,6 +464,7 @@ async function saveCompetitionHistory(lobbyId, lobby) {
     lobbyCode: lobbyId,
     surahName: lobby.quranSurahName || "Quran",
     quranMode: lobby.quranMode || "surah",
+    riwaya: lobby.riwaya || "hafs",
     winnerUid: lobby.winnerUid,
     winnerName: lobby.winnerName || "Player",
     result: currentUser.uid === lobby.winnerUid ? "won" : "participated",
@@ -747,8 +754,8 @@ function startRecitation() {
 }
 
 // LOAD QURAN READER
-async function loadQuranReader(surahNumber, startingAyah, quranMode = "surah") {
-  const key = `${quranMode}:${surahNumber}:${startingAyah}`;
+async function loadQuranReader(surahNumber, startingAyah, quranMode = "surah", riwaya = "hafs") {
+  const key = `${quranMode}:${surahNumber}:${startingAyah}:${riwaya}`;
 
   quranReader.hidden = false;
   currentQuranMode = quranMode;
@@ -762,29 +769,47 @@ async function loadQuranReader(surahNumber, startingAyah, quranMode = "surah") {
   loadedReaderKey = key;
 
   try {
-    const response = await fetch(
-      quranMode === "full"
-        ? "https://api.alquran.cloud/v1/quran/quran-uthmani"
-        : `https://api.alquran.cloud/v1/surah/${surahNumber}`
-    );
-
-    if (!response.ok) {
-      throw new Error(`Quran API returned HTTP ${response.status}`);
-    }
-
-    const result = await response.json();
-
-    if (
-      result.code !== 200 ||
-      !result.data ||
-      (quranMode === "full" ? !Array.isArray(result.data.surahs) : !Array.isArray(result.data.ayahs))
-    ) {
-      throw new Error("Could not read the Quran text from the Quran API.");
+    let surahData;
+    if (riwaya === "warsh") {
+      // Warsh has its own ayah numbering (6,214 ayahs), so use a dedicated
+      // Warsh text dataset rather than relabelling Hafs text as Warsh.
+      const chapterNumbers = quranMode === "full"
+        ? Array.from({ length: 114 }, (_, index) => index + 1)
+        : [Number(surahNumber)];
+      const chapters = await Promise.all(chapterNumbers.map(async number => {
+        const response = await fetch(`https://quran-json.risanb.com/text/warsh/chapters/${number}.json`);
+        if (!response.ok) throw new Error(`Could not load Warsh Surah ${number} (HTTP ${response.status}).`);
+        const chapter = await response.json();
+        if (!Array.isArray(chapter.verses)) throw new Error(`Warsh Surah ${number} has an unexpected data format.`);
+        return {
+          number,
+          englishName: surahsByNumber.get(number)?.englishName || `Surah ${number}`,
+          name: surahsByNumber.get(number)?.name || "",
+          ayahs: chapter.verses.map(verse => ({
+            numberInSurah: verse.id,
+            text: verse.text
+          }))
+        };
+      }));
+      surahData = quranMode === "full" ? chapters : chapters[0];
+    } else {
+      const response = await fetch(
+        quranMode === "full"
+          ? "https://api.alquran.cloud/v1/quran/quran-uthmani"
+          : `https://api.alquran.cloud/v1/surah/${surahNumber}/quran-uthmani`
+      );
+      if (!response.ok) throw new Error(`Quran API returned HTTP ${response.status}`);
+      const result = await response.json();
+      if (result.code !== 200 || !result.data ||
+          (quranMode === "full" ? !Array.isArray(result.data.surahs) : !Array.isArray(result.data.ayahs))) {
+        throw new Error("Could not read the Quran text from the Quran API.");
+      }
+      surahData = quranMode === "full" ? result.data.surahs : result.data;
     }
 
     if (quranMode === "full") {
-      fullQuranSurahs = result.data.surahs;
-      readerTitle.textContent = "📖 Ramadan Full Quran Challenge";
+      fullQuranSurahs = surahData;
+      readerTitle.textContent = `📖 Ramadan Full Quran Challenge — ${riwaya === "warsh" ? "Warsh" : "Hafs"}`;
       fullQuranSurahSelect.replaceChildren();
       fullQuranSurahs.forEach(surah => {
         const option = document.createElement("option");
@@ -797,8 +822,8 @@ async function loadQuranReader(surahNumber, startingAyah, quranMode = "surah") {
       renderQuranSurah(fullQuranSurahs[0], 1);
       await refreshFullQuranProgress();
     } else {
-      const surah = result.data;
-      readerTitle.textContent = `📖 ${surah.englishName} — ${surah.name}`;
+      const surah = surahData;
+      readerTitle.textContent = `📖 ${surah.englishName} — ${surah.name} · ${riwaya === "warsh" ? "Warsh" : "Hafs"}`;
       renderQuranSurah(surah, startingAyah);
     }
 
@@ -926,6 +951,8 @@ function openLobby(lobbyId) {
         startAyahInput.disabled = lobby.quranMode === "full";
       }
 
+      if (riwayaSelect) riwayaSelect.value = lobby.riwaya || "hafs";
+
       currentLobbyOwnerId = lobby.ownerId;
 
       const isOwner =
@@ -954,7 +981,8 @@ function openLobby(lobbyId) {
           loadQuranReader(
             lobby.quranSurahNumber,
             lobby.startingAyah,
-            lobby.quranMode || "surah"
+            lobby.quranMode || "surah",
+            lobby.riwaya || "hafs"
           );
         } else {
           quranReader.hidden = false;
@@ -1096,6 +1124,7 @@ createLobbyBtn.addEventListener(
           ownerName:
             customUsername || currentUser.displayName || "Player",
           status: "waiting",
+          riwaya: "hafs",
           createdAt: serverTimestamp()
         }
       );
