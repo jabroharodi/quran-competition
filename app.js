@@ -1746,65 +1746,322 @@ const translations = {
     "Hafs":"حفص","Warsh":"ورش"
   }
 };
+const extraTranslations = {
+  en: {
+    "Continue": "Continue",
+    "VERDER GAAN": "VERDER GAAN",
+    "Language": "Language",
+    "Selected reading: Hafs": "Selected reading: Hafs",
+    "Selected reading: Warsh": "Selected reading: Warsh",
+    "Selected reading: Hafs. Save Quran Settings or start the competition to apply it.": "Selected reading: Hafs. Save Quran Settings or start the competition to apply it.",
+    "Selected reading: Warsh. Save Quran Settings or start the competition to apply it.": "Selected reading: Warsh. Save Quran Settings or start the competition to apply it.",
+    "Starting...": "Starting...",
+    "Starting competition… please wait.": "Starting competition… please wait.",
+    "Saving competition settings…": "Saving competition settings…",
+    "Confirming host permissions…": "Confirming host permissions…",
+    "Competition started successfully!": "Competition started successfully!",
+    "Competition started! Loading the Quran for all players…": "Competition started! Loading the Quran for all players…",
+    "Competition Started": "Competition Started",
+    "Open or create a lobby before starting.": "Open or create a lobby before starting.",
+    "Only the host can start the competition.": "Only the host can start the competition.",
+    "Only the lobby owner can save Quran settings.": "Only the lobby owner can save Quran settings.",
+    "Quran settings saved successfully!": "Quran settings saved successfully!",
+    "Waiting for players...": "Waiting for players...",
+    "Competition is running!": "Competition is running!",
+    "The competition has started. Get ready!": "The competition has started. Get ready!",
+    "Loading surah...": "Loading surah...",
+    "Could not load the Quran text: ": "Could not load the Quran text: ",
+    "Could not load Quran reader:": "Could not load Quran reader:",
+    "Could not load Warsh Surah ": "Could not load Warsh Surah ",
+    "Could not load Surahs — refresh to retry": "Could not load Surahs — refresh to retry",
+    "Please choose a Surah or Full Quran.": "Please choose a Surah or Full Quran.",
+    "Could not start competition: ": "Could not start competition: ",
+    "Your browser does not support speech recognition. Try Google Chrome.": "Your browser does not support speech recognition. Try Google Chrome.",
+    "Start the microphone and recite before submitting.": "Start the microphone and recite before submitting.",
+    "Microphone permission was denied. Allow microphone access in your browser.": "Microphone permission was denied. Allow microphone access in your browser.",
+    "Listening… recite the whole selected surah. Your transcript is kept hidden.": "Listening… recite the whole selected surah. Your transcript is kept hidden.",
+    "Finish & submit": "Finish & submit",
+    "Back to dashboard (save session)": "Back to dashboard (save session)",
+    "Join Lobby": "Join Lobby",
+    "Create Lobby": "Create Lobby",
+    "Save Quran Settings": "Save Quran Settings",
+    "Start Competition": "Start Competition",
+    "Start reciting": "Start reciting",
+    "Press the microphone once, then recite the surah.": "Press the microphone once, then recite the surah.",
+    "Choose your challenge:": "Choose your challenge:",
+    "Starting Ayah (single surah):": "Starting Ayah (single surah):",
+    "Quran recitation (Riwaya):": "Quran recitation (Riwaya):",
+    "Competition Settings": "Competition Settings",
+    "Players": "Players",
+    "Your Lobby": "Your Lobby",
+    "Share this code with your friends:": "Share this code with your friends:",
+    "Join a Lobby": "Join a Lobby",
+    "Enter lobby code": "Enter lobby code",
+    "Back to lobby": "Back to lobby",
+    "Log out": "Log out",
+    "Save username": "Save username",
+    "Your username": "Your username",
+    "Choose a username": "Choose a username",
+    "Could not load history: ": "Could not load history: ",
+    "Could not save your lobby session: ": "Could not save your lobby session: ",
+    "Could not update username: ": "Could not update username: ",
+    "Profile error: ": "Profile error: "
+  },
+  nl: {
+    "Continue": "Doorgaan",
+    "VERDER GAAN": "CONTINUE",
+    "Language": "Taal",
+    "Selected reading: Hafs": "Geselecteerde lezing: Hafs",
+    "Selected reading: Warsh": "Geselecteerde lezing: Warsh",
+    "Selected reading: Hafs. Save Quran Settings or start the competition to apply it.": "Geselecteerde lezing: Hafs. Sla de Koraninstellingen op of start de wedstrijd om deze toe te passen.",
+    "Selected reading: Warsh. Save Quran Settings or start the competition to apply it.": "Geselecteerde lezing: Warsh. Sla de Koraninstellingen op of start de wedstrijd om deze toe te passen.",
+    "Starting...": "Bezig met starten...",
+    "Starting competition… please wait.": "Wedstrijd wordt gestart… even geduld.",
+    "Saving competition settings…": "Wedstrijdinstellingen opslaan…",
+    "Confirming host permissions…": "Hostrechten controleren…",
+    "Competition started successfully!": "Wedstrijd succesvol gestart!",
+    "Competition started! Loading the Quran for all players…": "Wedstrijd gestart! De Koran wordt voor alle spelers geladen…",
+    "Competition Started": "Wedstrijd gestart",
+    "Open or create a lobby before starting.": "Open of maak eerst een lobby aan.",
+    "Only the host can start the competition.": "Alleen de host kan de wedstrijd starten.",
+    "Only the lobby owner can save Quran settings.": "Alleen de eigenaar van de lobby kan de Koraninstellingen opslaan.",
+    "Quran settings saved successfully!": "Koraninstellingen succesvol opgeslagen!",
+    "Waiting for players...": "Wachten op spelers...",
+    "Competition is running!": "De wedstrijd is bezig!",
+    "The competition has started. Get ready!": "De wedstrijd is begonnen. Maak je klaar!",
+    "Loading surah...": "Soera laden...",
+    "Could not load the Quran text: ": "De Koran-tekst kon niet worden geladen: ",
+    "Could not load Quran reader:": "De Koranlezer kon niet worden geladen:",
+    "Could not load Warsh Surah ": "Warsh-soera kon niet worden geladen: ",
+    "Could not load Surahs — refresh to retry": "Soera's laden mislukt — vernieuw de pagina om opnieuw te proberen",
+    "Please choose a Surah or Full Quran.": "Kies een soera of de volledige Koran.",
+    "Could not start competition: ": "De wedstrijd kon niet worden gestart: ",
+    "Your browser does not support speech recognition. Try Google Chrome.": "Je browser ondersteunt geen spraakherkenning. Probeer Google Chrome.",
+    "Start the microphone and recite before submitting.": "Start de microfoon en reciteer voordat je indient.",
+    "Microphone permission was denied. Allow microphone access in your browser.": "Microfoontoegang geweigerd. Geef je browser toestemming voor de microfoon.",
+    "Listening… recite the whole selected surah. Your transcript is kept hidden.": "Aan het luisteren… reciteer de volledige gekozen soera. Je transcript blijft verborgen.",
+    "Finish & submit": "Afronden en indienen",
+    "Back to dashboard (save session)": "Terug naar dashboard (sessie opslaan)",
+    "Join Lobby": "Deelnemen aan lobby",
+    "Create Lobby": "Lobby aanmaken",
+    "Save Quran Settings": "Koraninstellingen opslaan",
+    "Start Competition": "Wedstrijd starten",
+    "Start reciting": "Begin met reciteren",
+    "Press the microphone once, then recite the surah.": "Druk één keer op de microfoon en reciteer daarna de soera.",
+    "Choose your challenge:": "Kies je uitdaging:",
+    "Starting Ayah (single surah):": "Beginvers (één soera):",
+    "Quran recitation (Riwaya):": "Koranlezing (riwaya):",
+    "Competition Settings": "Wedstrijdinstellingen",
+    "Players": "Spelers",
+    "Your Lobby": "Jouw lobby",
+    "Share this code with your friends:": "Deel deze code met je vrienden:",
+    "Join a Lobby": "Deelnemen aan een lobby",
+    "Enter lobby code": "Voer de lobbycode in",
+    "Back to lobby": "Terug naar lobby",
+    "Log out": "Uitloggen",
+    "Save username": "Gebruikersnaam opslaan",
+    "Your username": "Je gebruikersnaam",
+    "Choose a username": "Kies een gebruikersnaam",
+    "Could not load history: ": "Geschiedenis kon niet worden geladen: ",
+    "Could not save your lobby session: ": "Je lobby-sessie kon niet worden opgeslagen: ",
+    "Could not update username: ": "Gebruikersnaam kon niet worden bijgewerkt: ",
+    "Profile error: ": "Profiel fout: "
+  },
+  ar: {
+    "Continue": "متابعة",
+    "VERDER GAAN": "متابعة",
+    "Language": "اللغة",
+    "Selected reading: Hafs": "القراءة المختارة: حفص",
+    "Selected reading: Warsh": "القراءة المختارة: ورش",
+    "Selected reading: Hafs. Save Quran Settings or start the competition to apply it.": "القراءة المختارة: حفص. احفظ إعدادات القرآن أو ابدأ المسابقة لتطبيقها.",
+    "Selected reading: Warsh. Save Quran Settings or start the competition to apply it.": "القراءة المختارة: ورش. احفظ إعدادات القرآن أو ابدأ المسابقة لتطبيقها.",
+    "Starting...": "جارٍ البدء...",
+    "Starting competition… please wait.": "جارٍ بدء المسابقة… يرجى الانتظار.",
+    "Saving competition settings…": "جارٍ حفظ إعدادات المسابقة…",
+    "Confirming host permissions…": "جارٍ التحقق من صلاحيات المنظّم…",
+    "Competition started successfully!": "بدأت المسابقة بنجاح!",
+    "Competition started! Loading the Quran for all players…": "بدأت المسابقة! جارٍ تحميل القرآن لجميع اللاعبين…",
+    "Competition Started": "بدأت المسابقة",
+    "Open or create a lobby before starting.": "افتح مجموعة أو أنشئها قبل البدء.",
+    "Only the host can start the competition.": "يمكن للمنظّم فقط بدء المسابقة.",
+    "Only the lobby owner can save Quran settings.": "يمكن لمالك المجموعة فقط حفظ إعدادات القرآن.",
+    "Quran settings saved successfully!": "تم حفظ إعدادات القرآن بنجاح!",
+    "Waiting for players...": "بانتظار اللاعبين...",
+    "Competition is running!": "المسابقة جارية!",
+    "The competition has started. Get ready!": "بدأت المسابقة. استعد!",
+    "Loading surah...": "جارٍ تحميل السورة...",
+    "Could not load the Quran text: ": "تعذر تحميل نص القرآن: ",
+    "Could not load Quran reader:": "تعذر تحميل قارئ القرآن:",
+    "Could not load Warsh Surah ": "تعذر تحميل سورة ورش: ",
+    "Could not load Surahs — refresh to retry": "تعذر تحميل السور — حدّث الصفحة للمحاولة مجددًا",
+    "Please choose a Surah or Full Quran.": "يرجى اختيار سورة أو القرآن كاملًا.",
+    "Could not start competition: ": "تعذر بدء المسابقة: ",
+    "Your browser does not support speech recognition. Try Google Chrome.": "متصفحك لا يدعم التعرّف على الكلام. جرّب Google Chrome.",
+    "Start the microphone and recite before submitting.": "شغّل الميكروفون وتلُ قبل الإرسال.",
+    "Microphone permission was denied. Allow microphone access in your browser.": "تم رفض إذن الميكروفون. اسمح للمتصفح باستخدام الميكروفون.",
+    "Listening… recite the whole selected surah. Your transcript is kept hidden.": "جارٍ الاستماع… اقرأ السورة المختارة كاملة. سيظل النص المنسوخ مخفيًا.",
+    "Finish & submit": "إنهاء وإرسال",
+    "Back to dashboard (save session)": "العودة إلى لوحة التحكم (حفظ الجلسة)",
+    "Join Lobby": "الانضمام إلى المجموعة",
+    "Create Lobby": "إنشاء مجموعة",
+    "Save Quran Settings": "حفظ إعدادات القرآن",
+    "Start Competition": "بدء المسابقة",
+    "Start reciting": "ابدأ التلاوة",
+    "Press the microphone once, then recite the surah.": "اضغط على الميكروفون مرة واحدة، ثم اقرأ السورة.",
+    "Choose your challenge:": "اختر التحدي:",
+    "Starting Ayah (single surah):": "آية البداية (سورة واحدة):",
+    "Quran recitation (Riwaya):": "رواية القراءة:",
+    "Competition Settings": "إعدادات المسابقة",
+    "Players": "اللاعبون",
+    "Your Lobby": "مجموعتك",
+    "Share this code with your friends:": "شارك هذا الرمز مع أصدقائك:",
+    "Join a Lobby": "الانضمام إلى مجموعة",
+    "Enter lobby code": "أدخل رمز المجموعة",
+    "Back to lobby": "العودة إلى المجموعة",
+    "Log out": "تسجيل الخروج",
+    "Save username": "حفظ اسم المستخدم",
+    "Your username": "اسم المستخدم",
+    "Choose a username": "اختر اسم مستخدم",
+    "Could not load history: ": "تعذر تحميل السجل: ",
+    "Could not save your lobby session: ": "تعذر حفظ جلسة المجموعة: ",
+    "Could not update username: ": "تعذر تحديث اسم المستخدم: ",
+    "Profile error: ": "خطأ في الملف الشخصي: "
+  }
+};
+
+
 const originalTextNodes = new WeakMap();
 const originalAttributes = new WeakMap();
 let activeLanguage = "en";
+
+// Resolve either English source text or Dutch source text to the same key.
+// This fixes split HTML text nodes such as "VERDER GAAN" + an arrow <span>.
+function canonicalTranslationKey(rawText) {
+  const key = String(rawText || "").replace(/\s+/g, " ").trim();
+  if (Object.prototype.hasOwnProperty.call(translations.en, key) ||
+      Object.prototype.hasOwnProperty.call(extraTranslations.en, key)) return key;
+
+  // If the original HTML is Dutch, find its English source key.
+  for (const dictionary of [translations.nl, extraTranslations.nl]) {
+    for (const [english, dutch] of Object.entries(dictionary)) {
+      if (String(dutch).replace(/\s+/g, " ").trim() === key) return english;
+    }
+  }
+
+  // Explicit aliases for Dutch text split across multiple inline elements.
+  const aliases = {
+    "VERDER GAAN": "Continue",
+    "Koranwedstrijd": "☪ Quran Competition",
+    "Wedstrijd starten": "Start Competition",
+    "Koraninstellingen opslaan": "Save Quran Settings",
+    "Begin met reciteren": "🎙 Start reciting"
+  };
+  return aliases[key] || key;
+}
+
+function translatedValue(language, key) {
+  return extraTranslations[language]?.[key] ??
+         translations[language]?.[key] ??
+         (language === "en" ? key : null);
+}
+
 function translateTextNode(node) {
   if (!originalTextNodes.has(node)) originalTextNodes.set(node, node.nodeValue);
   const original = originalTextNodes.get(node);
-  const key = original.replace(/\s+/g, " ").trim();
-  const translated = translations[activeLanguage]?.[key];
-  if (translated) {
-    const leading = original.match(/^\s*/)?.[0] || "";
-    const trailing = original.match(/\s*$/)?.[0] || "";
-    const nextValue = leading + translated + trailing;
-    if (node.nodeValue !== nextValue) node.nodeValue = nextValue;
-  } else if (activeLanguage === "en" && node.nodeValue !== original) {
-    node.nodeValue = original;
+  const key = canonicalTranslationKey(original);
+  let translated = translatedValue(activeLanguage, key);
+
+  // Dynamic errors often append a Firebase/API message after a fixed prefix.
+  // Translate the fixed prefix and leave the technical detail intact.
+  if (translated == null) {
+    const normalized = String(original).replace(/\\s+/g, " ").trim();
+    const prefixMatches = Object.entries(extraTranslations[activeLanguage] || {})
+      .filter(([source]) => normalized.startsWith(String(source).trim()) && String(source).trim().length > 8)
+      .sort((a, b) => String(b[0]).trim().length - String(a[0]).trim().length);
+    if (prefixMatches.length) {
+      const [source, target] = prefixMatches[0];
+      const cleanSource = String(source).trim();
+      translated = String(target) + normalized.slice(cleanSource.length);
+    }
   }
+  if (translated == null) return;
+
+  const leading = original.match(/^\\s*/)?.[0] || "";
+  const trailing = original.match(/\\s*$/)?.[0] || "";
+  const nextValue = leading + translated + trailing;
+  if (node.nodeValue !== nextValue) node.nodeValue = nextValue;
 }
+
 function translateElementAttributes(element) {
   for (const attr of ["placeholder", "aria-label", "title"]) {
     if (!element.hasAttribute(attr)) continue;
     let originals = originalAttributes.get(element);
-    if (!originals) { originals = {}; originalAttributes.set(element, originals); }
+    if (!originals) {
+      originals = {};
+      originalAttributes.set(element, originals);
+    }
     if (!(attr in originals)) originals[attr] = element.getAttribute(attr);
     const original = originals[attr];
-    element.setAttribute(attr, translations[activeLanguage]?.[original] || (activeLanguage === "en" ? original : original));
+    const key = canonicalTranslationKey(original);
+    const translated = translatedValue(activeLanguage, key);
+    if (translated != null && element.getAttribute(attr) !== translated) {
+      element.setAttribute(attr, translated);
+    }
   }
 }
+
+function translateSubtree(root) {
+  if (root.nodeType === Node.TEXT_NODE) {
+    translateTextNode(root);
+    return;
+  }
+  if (root.nodeType !== Node.ELEMENT_NODE && root !== document.body) return;
+  translateElementAttributes(root);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) translateTextNode(walker.currentNode);
+}
+
 function applyLanguage(language) {
   activeLanguage = translations[language] ? language : "en";
   const isArabic = activeLanguage === "ar";
   document.documentElement.lang = activeLanguage;
   document.documentElement.dir = isArabic ? "rtl" : "ltr";
   document.body.dir = isArabic ? "rtl" : "ltr";
-  document.querySelectorAll("body *").forEach(element => {
-    translateElementAttributes(element);
-    element.childNodes.forEach(child => {
-      if (child.nodeType === Node.TEXT_NODE) translateTextNode(child);
+  document.body.classList.toggle("language-arabic", isArabic);
+
+  // Disconnect while applying translations so our own text changes do not
+  // repeatedly trigger the observer.
+  if (languageObserver) languageObserver.disconnect();
+  translateSubtree(document.body);
+
+  if (languageSelect && languageSelect.value !== activeLanguage) {
+    languageSelect.value = activeLanguage;
+  }
+  try { localStorage.setItem("quranCompetitionLanguage", activeLanguage); } catch (_) {}
+  if (languageObserver) {
+    languageObserver.observe(document.body, {
+      subtree: true, childList: true, characterData: true
     });
-  });
-  if (languageSelect && languageSelect.value !== activeLanguage) languageSelect.value = activeLanguage;
+  }
 }
+
+let languageObserver = null;
 if (languageSelect) {
-  languageSelect.addEventListener("change", () => applyLanguage(languageSelect.value));
-  applyLanguage(languageSelect.value || "en");
-  const languageObserver = new MutationObserver(records => {
+  try {
+    const savedLanguage = localStorage.getItem("quranCompetitionLanguage");
+    if (savedLanguage && translations[savedLanguage]) languageSelect.value = savedLanguage;
+  } catch (_) {}
+
+  languageObserver = new MutationObserver(records => {
     for (const record of records) {
-      if (record.type === "characterData" && record.target.nodeType === Node.TEXT_NODE) {
+      if (record.type === "characterData") {
         translateTextNode(record.target);
       }
-      record.addedNodes?.forEach(node => {
-        if (node.nodeType === Node.TEXT_NODE) translateTextNode(node);
-        else if (node.nodeType === Node.ELEMENT_NODE) {
-          translateElementAttributes(node);
-          node.querySelectorAll?.("*").forEach(translateElementAttributes);
-          const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-          while (walker.nextNode()) translateTextNode(walker.currentNode);
-        }
-      });
+      record.addedNodes?.forEach(node => translateSubtree(node));
     }
   });
-  languageObserver.observe(document.body, {subtree:true, childList:true, characterData:true});
+
+  languageSelect.addEventListener("change", () => applyLanguage(languageSelect.value));
+  applyLanguage(languageSelect.value || "en");
 }
+

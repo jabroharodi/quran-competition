@@ -268,3 +268,11 @@ header { width: min(100%, 980px); padding-top: 34px; }
   .header-tools { inset-block-start: 12px; inset-inline: 12px auto; width: max-content; max-width: calc(100% - 24px); }
   html[dir="rtl"] .header-tools { inset-inline: auto 12px; }
 }
+
+
+/* Language direction: Arabic UI flows RTL while Quran verses remain RTL in all languages. */
+html[dir="rtl"] body { direction: rtl; }
+html[dir="rtl"] .header-tools { direction: rtl; }
+html[dir="rtl"] .quran-ayah,
+html[dir="rtl"] #quran-verses { direction: rtl; text-align: right; }
+#quran-verses { unicode-bidi: plaintext; }
