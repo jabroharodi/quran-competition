@@ -136,22 +136,11 @@ async function loadSurahs() {
     '<option value="">Loading Surahs...</option>';
 
   try {
-    const response = await fetch(
+    const result = await fetchQuranJson(
       "https://api.alquran.cloud/v1/surah"
     );
 
-    if (!response.ok) {
-      throw new Error(
-        `Quran API returned HTTP ${response.status}`
-      );
-    }
-
-    const result = await response.json();
-
-    if (
-      result.code !== 200 ||
-      !Array.isArray(result.data)
-    ) {
+    if (!Array.isArray(result.data)) {
       throw new Error(
         "The Quran API returned an unexpected response."
       );
@@ -754,13 +743,35 @@ function startRecitation() {
   }
 }
 
+// Fetch Quran data with a timeout and a second AlQuran Cloud-compatible host.
+async function fetchQuranJson(url) {
+  const hosts = [url, url.replace("https://api.alquran.cloud", "https://alquran.api.islamic.network")];
+  let lastError = null;
+  for (const endpoint of [...new Set(hosts)]) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      const response = await fetch(endpoint, { signal: controller.signal, cache: "no-store" });
+      if (!response.ok) throw new Error(`Quran API HTTP ${response.status}`);
+      const payload = await response.json();
+      if (payload?.code !== 200 || !payload?.data) throw new Error("The Quran API returned an invalid response.");
+      return payload;
+    } catch (error) {
+      lastError = error;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  throw lastError || new Error("Could not connect to AlQuran Cloud.");
+}
+
 // LOAD QURAN READER
 async function loadQuranReader(surahNumber, startingAyah, quranMode = "surah", riwaya = "hafs") {
   const key = `${quranMode}:${surahNumber}:${startingAyah}:${riwaya}`;
 
   // The host click handler and Firestore listener may call this together.
-  // Never clear a reader that has already loaded with these exact settings.
-  if (loadedReaderKey === key) {
+  // Skip only after the same selection has successfully rendered.
+  if (loadedReaderKey === key && quranVerses.childElementCount > 0) {
     quranReader.hidden = false;
     return;
   }
@@ -772,7 +783,7 @@ async function loadQuranReader(surahNumber, startingAyah, quranMode = "surah", r
   quranVerses.textContent = "Loading surah...";
 
   stopRecitation(false);
-  loadedReaderKey = key;
+  loadedReaderKey = null;
 
   try {
     let surahData;
@@ -799,16 +810,12 @@ async function loadQuranReader(surahNumber, startingAyah, quranMode = "surah", r
       }));
       surahData = quranMode === "full" ? chapters : chapters[0];
     } else {
-      const response = await fetch(
-        quranMode === "full"
-          ? "https://api.alquran.cloud/v1/quran/quran-uthmani"
-          : `https://api.alquran.cloud/v1/surah/${surahNumber}/quran-uthmani`
-      );
-      if (!response.ok) throw new Error(`Quran API returned HTTP ${response.status}`);
-      const result = await response.json();
-      if (result.code !== 200 || !result.data ||
-          (quranMode === "full" ? !Array.isArray(result.data.surahs) : !Array.isArray(result.data.ayahs))) {
-        throw new Error("Could not read the Quran text from the Quran API.");
+      const endpoint = quranMode === "full"
+        ? "https://api.alquran.cloud/v1/quran/quran-uthmani"
+        : `https://api.alquran.cloud/v1/surah/${Number(surahNumber)}/quran-uthmani`;
+      const result = await fetchQuranJson(endpoint);
+      if (quranMode === "full" ? !Array.isArray(result.data.surahs) : !Array.isArray(result.data.ayahs)) {
+        throw new Error("AlQuran Cloud returned Quran data in an unexpected format.");
       }
       surahData = quranMode === "full" ? result.data.surahs : result.data;
     }
@@ -833,16 +840,22 @@ async function loadQuranReader(surahNumber, startingAyah, quranMode = "surah", r
       renderQuranSurah(surah, startingAyah);
     }
 
+    if (!quranVerses.textContent.trim() && quranVerses.childElementCount === 0) {
+      throw new Error("The selected Surah loaded without any verses. Please select it again.");
+    }
+    loadedReaderKey = key;
+    quranReader.hidden = false;
     if (recitationStatus) {
       recitationStatus.textContent =
         "Press the microphone once, then recite the selected passage.";
     }
+    requestAnimationFrame(() => quranReader.scrollIntoView({ behavior: "smooth", block: "start" }));
   } catch (error) {
     loadedReaderKey = null;
     console.error("Could not load Quran reader:", error);
     readerTitle.textContent = "📖 Quran Reader";
     quranVerses.textContent =
-      "Could not load the Quran text: " + error.message;
+      "Could not load the Quran text. Please check your connection and press Start Competition again. Details: " + error.message;
   }
 }
 
@@ -1398,7 +1411,10 @@ if (startCompetitionBtn) {
       lobbyStatus.textContent = "Competition started! Loading the Quran for all players…";
       if (status) status.textContent = "Competition started successfully!";
       startCompetitionBtn.textContent = "Competition Started";
+      if (quranReader) quranReader.hidden = false;
+      loadedReaderKey = null;
       await loadQuranReader(settings.quranSurahNumber, settings.startingAyah, settings.quranMode, settings.riwaya);
+      if (quranReader) quranReader.hidden = false;
     } catch (error) {
       console.error("Could not start competition:", error);
       const details = error?.code
