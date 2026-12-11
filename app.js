@@ -1,0 +1,1257 @@
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  onAuthStateChanged,
+  signOut
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+
+import {
+  getFirestore,
+  doc,
+  setDoc,
+  getDoc,
+  deleteDoc,
+  updateDoc,
+  collection,
+  onSnapshot,
+  serverTimestamp,
+  runTransaction
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+// FIREBASE CONFIG
+const firebaseConfig = {
+  apiKey: "AIzaSyDUw4e5WsiIB_2Cz0kxeZ8OEgLBNKmQmNg",
+  authDomain: "quran-competition-contesd.firebaseapp.com",
+  projectId: "quran-competition-contesd",
+  storageBucket: "quran-competition-contesd.firebasestorage.app",
+  messagingSenderId: "898723792190",
+  appId: "1:898723792190:web:891cc63a32f13f739f986f"
+};
+
+// INITIALIZE FIREBASE
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const provider = new GoogleAuthProvider();
+
+// HTML ELEMENTS
+const loginSection = document.getElementById("login-section");
+const dashboard = document.getElementById("dashboard");
+
+const loginBtn = document.getElementById("login-btn");
+const logoutBtn = document.getElementById("logout-btn");
+
+const username = document.getElementById("username");
+const email = document.getElementById("email");
+
+const errorMessage = document.getElementById("error-message");
+const status = document.getElementById("status");
+
+const createLobbyBtn = document.getElementById("create-lobby-btn");
+const joinLobbyBtn = document.getElementById("join-lobby-btn");
+const lobbyInput = document.getElementById("lobby-code-input");
+
+const lobbySection = document.getElementById("lobby-section");
+const lobbyCodeDisplay = document.getElementById("lobby-code-display");
+const lobbyStatus = document.getElementById("lobby-status");
+const membersList = document.getElementById("members-list");
+const leaveLobbyBtn = document.getElementById("leave-lobby-btn");
+
+const lobbyOwner = document.getElementById("lobby-owner");
+const ownerControls = document.getElementById("owner-controls");
+const startCompetitionBtn = document.getElementById("start-competition-btn");
+
+const surahSelect = document.getElementById("surah-select");
+const startAyahInput = document.getElementById("start-ayah");
+const saveSurahBtn = document.getElementById("save-surah-btn");
+
+const quranReader = document.getElementById("quran-reader");
+const readerTitle = document.getElementById("reader-title");
+const quranVerses = document.getElementById("quran-verses");
+const startRecitationBtn = document.getElementById("start-recitation-btn");
+const stopRecitationBtn = document.getElementById("stop-recitation-btn");
+const recitationStatus = document.getElementById("recitation-status");
+
+const competitionSection = document.getElementById("competition-section");
+const competitionStatus = document.getElementById("competition-status");
+const resultOverlay = document.getElementById("result-overlay");
+const resultIcon = document.getElementById("result-icon");
+const resultEyebrow = document.getElementById("result-eyebrow");
+const resultTitle = document.getElementById("result-title");
+const resultMessage = document.getElementById("result-message");
+const resultCloseBtn = document.getElementById("result-close-btn");
+
+// VARIABLES
+let currentUser = null;
+let currentLobbyId = null;
+let currentLobbyOwnerId = null;
+let currentMembersCount = 0;
+let loadedReaderKey = null;
+let surahsByNumber = new Map();
+
+let speechRecognition = null;
+let recitationActive = false;
+let recitationRestarting = false;
+let expectedWordSpans = [];
+let finalRecognizedText = "";
+let displayedWinnerId = null;
+let audioContext = null;
+
+let unsubscribeMembers = null;
+let unsubscribeLobby = null;
+
+// LOAD ALL 114 SURAHS INTO THE DROPDOWN
+async function loadSurahs() {
+  if (!surahSelect) return;
+
+  surahSelect.innerHTML =
+    '<option value="">Loading Surahs...</option>';
+
+  try {
+    const response = await fetch(
+      "https://api.alquran.cloud/v1/surah"
+    );
+
+    if (!response.ok) {
+      throw new Error(
+        `Quran API returned HTTP ${response.status}`
+      );
+    }
+
+    const result = await response.json();
+
+    if (
+      result.code !== 200 ||
+      !Array.isArray(result.data)
+    ) {
+      throw new Error(
+        "The Quran API returned an unexpected response."
+      );
+    }
+
+    surahsByNumber = new Map(
+      result.data.map(surah => [surah.number, surah])
+    );
+
+    surahSelect.innerHTML =
+      '<option value="">Select a Surah</option>';
+
+    result.data.forEach(surah => {
+      const option = document.createElement("option");
+
+      option.value = String(surah.number);
+
+      option.textContent =
+        `${surah.number}. ${surah.englishName} (${surah.name})`;
+
+      option.dataset.ayahCount =
+        String(surah.numberOfAyahs);
+
+      surahSelect.appendChild(option);
+    });
+
+    console.info(
+      `Loaded ${result.data.length} Quran surahs.`
+    );
+
+  } catch (error) {
+    console.error(
+      "Could not load Quran surahs:",
+      error
+    );
+
+    surahSelect.innerHTML =
+      '<option value="">Could not load Surahs — refresh to retry</option>';
+
+    if (status) {
+      status.textContent =
+        "Could not load Surahs: " + error.message;
+    }
+  }
+}
+
+// GET SELECTED QURAN SETTINGS
+function getSelectedQuranSettings() {
+  const surahNumber = Number(surahSelect?.value);
+
+  const surah = surahsByNumber.get(surahNumber);
+
+  const startingAyah =
+    Number(startAyahInput?.value);
+
+  if (!surah) {
+    throw new Error("Please choose a Surah first.");
+  }
+
+  if (
+    !Number.isInteger(startingAyah) ||
+    startingAyah < 1 ||
+    startingAyah > surah.numberOfAyahs
+  ) {
+    throw new Error(
+      `Starting Ayah must be between 1 and ${surah.numberOfAyahs}.`
+    );
+  }
+
+  return {
+    quranSurahNumber: surah.number,
+    quranSurahName: surah.englishName,
+    startingAyah
+  };
+}
+
+// ARABIC TEXT NORMALIZATION
+// Removes tashkeel and normalizes common Arabic letter variants so that
+// harmless speech-recognition differences are not immediately marked wrong.
+function normalizeArabic(text) {
+  return String(text || "")
+    .normalize("NFKC")
+    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "")
+    .replace(/\u0640/g, "")
+    .replace(/[إأآٱ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/[ؤئ]/g, "ء")
+    .replace(/[^\u0621-\u064A\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function arabicWords(text) {
+  const normalized = normalizeArabic(text);
+  return normalized ? normalized.split(" ") : [];
+}
+
+// Similarity score from 0 to 1. This is a forgiving text comparison,
+// not a tajweed or pronunciation-quality measurement.
+function wordSimilarity(a, b) {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+
+  const previous = Array.from({ length: b.length + 1 }, (_, i) => i);
+
+  for (let i = 1; i <= a.length; i++) {
+    const current = [i];
+
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      current[j] = Math.min(
+        current[j - 1] + 1,
+        previous[j] + 1,
+        previous[j - 1] + cost
+      );
+    }
+
+    for (let j = 0; j <= b.length; j++) previous[j] = current[j];
+  }
+
+  return 1 - previous[b.length] / Math.max(a.length, b.length);
+}
+
+function renderQuranSurah(surah, startingAyah) {
+  quranVerses.replaceChildren();
+  expectedWordSpans = [];
+
+  const ayahs = surah.ayahs.filter(
+    ayah => ayah.numberInSurah >= startingAyah
+  );
+
+  ayahs.forEach(ayah => {
+    const line = document.createElement("span");
+    line.className = "quran-ayah";
+    line.dir = "rtl";
+    line.lang = "ar";
+
+    const words = arabicWords(ayah.text);
+
+    words.forEach((word, index) => {
+      const wordSpan = document.createElement("span");
+      wordSpan.className = "quran-word";
+      wordSpan.textContent = word;
+      wordSpan.dataset.expected = word;
+      line.appendChild(wordSpan);
+      expectedWordSpans.push(wordSpan);
+
+      if (index < words.length - 1) {
+        line.appendChild(document.createTextNode(" "));
+      }
+    });
+
+    const marker = document.createElement("span");
+    marker.className = "ayah-marker";
+    marker.textContent = ` ۞ ${ayah.numberInSurah} `;
+    line.appendChild(marker);
+    quranVerses.appendChild(line);
+    quranVerses.appendChild(document.createTextNode(" "));
+  });
+}
+
+// Compare the recognized words against the full selected passage.
+// At least 50% similarity is treated as a possible match; stronger matches
+// are green, borderline matches yellow. No transcript is displayed.
+function updateQuranHighlights(recognizedText, finished = false) {
+  const spokenWords = arabicWords(recognizedText);
+  const expectedWords = expectedWordSpans.map(
+    span => normalizeArabic(span.dataset.expected)
+  );
+
+  expectedWordSpans.forEach(span => {
+    span.classList.remove("correct", "unsure", "incorrect");
+  });
+
+  let spokenIndex = 0;
+  let matchedCount = 0;
+
+  for (let expectedIndex = 0; expectedIndex < expectedWords.length; expectedIndex++) {
+    if (spokenIndex >= spokenWords.length) break;
+
+    const expected = expectedWords[expectedIndex];
+    let bestIndex = -1;
+    let bestScore = 0;
+
+    // Allow a small number of skipped/extra recognized words.
+    const searchEnd = Math.min(spokenWords.length, spokenIndex + 4);
+    for (let candidate = spokenIndex; candidate < searchEnd; candidate++) {
+      const score = wordSimilarity(expected, spokenWords[candidate]);
+      if (score > bestScore) {
+        bestScore = score;
+        bestIndex = candidate;
+      }
+    }
+
+    if (bestIndex !== -1 && bestScore >= 0.5) {
+      expectedWordSpans[expectedIndex].classList.add(
+        bestScore >= 0.78 ? "correct" : "unsure"
+      );
+      matchedCount++;
+      spokenIndex = bestIndex + 1;
+    } else if (finished && expectedIndex < expectedWords.length) {
+      expectedWordSpans[expectedIndex].classList.add("incorrect");
+    }
+  }
+
+  if (finished) {
+    expectedWordSpans.forEach(span => {
+      if (!span.classList.contains("correct") && !span.classList.contains("unsure")) {
+        span.classList.add("incorrect");
+      }
+    });
+  }
+
+  return {
+    matchedCount,
+    spokenCount: spokenWords.length,
+    expectedCount: expectedWords.length
+  };
+}
+
+function stopRecitation(manual = true) {
+  recitationActive = false;
+  recitationRestarting = false;
+
+  if (speechRecognition) {
+    try {
+      speechRecognition.stop();
+    } catch (error) {
+      // The recognition service may already have stopped.
+    }
+  }
+
+  if (startRecitationBtn) startRecitationBtn.disabled = false;
+  if (stopRecitationBtn) stopRecitationBtn.disabled = true;
+
+  let finalProgress = null;
+  if (manual) {
+    finalProgress = updateQuranHighlights(finalRecognizedText, true);
+    if (recitationStatus) {
+      recitationStatus.textContent =
+        "Recitation submitted. Checking your result…";
+    }
+  }
+  return finalProgress;
+}
+
+
+// Small synthesized sound effects: no external audio files are required.
+function playGameSound(type) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    audioContext ||= new AudioCtx();
+    if (audioContext.state === "suspended") audioContext.resume();
+
+    const now = audioContext.currentTime;
+    const gain = audioContext.createGain();
+    gain.connect(audioContext.destination);
+
+    if (type === "slap") {
+      const osc = audioContext.createOscillator();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(190, now);
+      osc.frequency.exponentialRampToValueAtTime(48, now + 0.19);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.65, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+      osc.connect(gain);
+      osc.start(now);
+      osc.stop(now + 0.25);
+      return;
+    }
+
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((frequency, index) => {
+      const osc = audioContext.createOscillator();
+      const noteGain = audioContext.createGain();
+      osc.type = "sine";
+      osc.frequency.value = frequency;
+      noteGain.gain.setValueAtTime(0.0001, now + index * 0.12);
+      noteGain.gain.exponentialRampToValueAtTime(0.16, now + index * 0.12 + 0.025);
+      noteGain.gain.exponentialRampToValueAtTime(0.0001, now + index * 0.12 + 0.32);
+      osc.connect(noteGain);
+      noteGain.connect(audioContext.destination);
+      osc.start(now + index * 0.12);
+      osc.stop(now + index * 0.12 + 0.34);
+    });
+  } catch (error) {
+    console.info("Sound effects are unavailable in this browser.", error);
+  }
+}
+
+function showCompetitionResult(winnerId, winnerName) {
+  if (!winnerId || !resultOverlay || displayedWinnerId === winnerId) return;
+  displayedWinnerId = winnerId;
+
+  const didWin = currentUser?.uid === winnerId;
+  resultOverlay.hidden = false;
+  resultOverlay.classList.toggle("is-winner", didWin);
+  resultOverlay.classList.toggle("is-loser", !didWin);
+
+  if (didWin) {
+    resultIcon.textContent = "🏆";
+    resultEyebrow.textContent = "VICTORY";
+    resultTitle.textContent = "YOU WON!";
+    resultMessage.textContent = `Amazing recitation! You are the winner of this Quran competition.`;
+    resultCloseBtn.textContent = "Celebrate";
+    playGameSound("win");
+  } else {
+    resultIcon.textContent = "🥲";
+    resultEyebrow.textContent = "MATCH FINISHED";
+    resultTitle.textContent = "YOU LOST!";
+    resultMessage.textContent = `${winnerName || "Your opponent"} won the competition. Better luck next time!`;
+    resultCloseBtn.textContent = "Back to lobby";
+    playGameSound("slap");
+  }
+}
+
+async function finishRecitation() {
+  if (!currentUser || !currentLobbyId) return;
+
+  if (!recitationActive && !finalRecognizedText.trim()) {
+    recitationStatus.textContent = "Start the microphone and recite before submitting.";
+    return;
+  }
+
+  const progress = stopRecitation(true);
+  if (!progress || !progress.expectedCount) return;
+
+  const percentage = Math.round(
+    (progress.matchedCount / progress.expectedCount) * 100
+  );
+
+  // The word matcher is forgiving (50% word similarity), but a player
+  // must still recite most of the selected passage before claiming victory.
+  if (percentage < 80) {
+    recitationStatus.textContent =
+      `Only ${percentage}% of the passage was matched. Recite the full passage (at least 80% coverage) before submitting your result.`;
+    return;
+  }
+
+  stopRecitation(false);
+  stopRecitationBtn.disabled = true;
+  recitationStatus.textContent = `Result accepted (${percentage}%). Checking who finished first…`;
+
+  try {
+    const lobbyRef = doc(db, "lobbies", currentLobbyId);
+    const outcome = await runTransaction(db, async transaction => {
+      const lobbySnapshot = await transaction.get(lobbyRef);
+      if (!lobbySnapshot.exists()) throw new Error("This lobby no longer exists.");
+
+      const lobby = lobbySnapshot.data();
+      if (lobby.winnerUid) return { alreadyWon: true, winnerUid: lobby.winnerUid, winnerName: lobby.winnerName };
+
+      transaction.update(lobbyRef, {
+        winnerUid: currentUser.uid,
+        winnerName: currentUser.displayName || "Player",
+        winnerScore: percentage,
+        winnerFinishedAt: serverTimestamp(),
+        status: "finished"
+      });
+      return { alreadyWon: false, winnerUid: currentUser.uid, winnerName: currentUser.displayName || "Player" };
+    });
+
+    if (outcome.alreadyWon) {
+      recitationStatus.textContent = `${outcome.winnerName || "Another player"} already won.`;
+      showCompetitionResult(outcome.winnerUid, outcome.winnerName);
+    } else {
+      recitationStatus.textContent = `Submitted! You reached ${percentage}% matching. Waiting for the lobby result…`;
+    }
+  } catch (error) {
+    console.error("Could not submit competition result:", error);
+    recitationStatus.textContent = "Could not submit your result: " + error.message;
+    stopRecitationBtn.disabled = false;
+  }
+}
+
+resultCloseBtn?.addEventListener("click", () => {
+  resultOverlay.hidden = true;
+});
+
+function startRecitation() {
+  const SpeechRecognition =
+    window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  if (!SpeechRecognition) {
+    recitationStatus.textContent =
+      "Your browser does not support speech recognition. Try Google Chrome.";
+    return;
+  }
+
+  if (!expectedWordSpans.length) {
+    recitationStatus.textContent =
+      "Load a surah first before starting recitation.";
+    return;
+  }
+
+  if (speechRecognition) {
+    try { speechRecognition.abort(); } catch (error) {}
+  }
+
+  speechRecognition = new SpeechRecognition();
+  speechRecognition.lang = "ar-SA";
+  speechRecognition.continuous = true;
+  speechRecognition.interimResults = true;
+  speechRecognition.maxAlternatives = 1;
+
+  finalRecognizedText = "";
+  recitationActive = true;
+  recitationRestarting = false;
+
+  expectedWordSpans.forEach(span => {
+    span.classList.remove("correct", "unsure", "incorrect");
+  });
+
+  startRecitationBtn.disabled = true;
+  stopRecitationBtn.disabled = false;
+  recitationStatus.textContent =
+    "Listening… recite the whole selected surah. Your transcript is kept hidden.";
+
+  speechRecognition.onresult = event => {
+    let combinedText = "";
+
+    for (let i = 0; i < event.results.length; i++) {
+      combinedText += event.results[i][0].transcript + " ";
+    }
+
+    finalRecognizedText = combinedText.trim();
+    const progress = updateQuranHighlights(finalRecognizedText, false);
+
+    recitationStatus.textContent =
+      `Listening… ${progress.matchedCount} Quran words matched so far.`;
+  };
+
+  speechRecognition.onerror = event => {
+    if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+      recitationActive = false;
+      startRecitationBtn.disabled = false;
+      stopRecitationBtn.disabled = true;
+      recitationStatus.textContent =
+        "Microphone permission was denied. Allow microphone access in your browser.";
+      return;
+    }
+
+    if (event.error !== "no-speech" && event.error !== "aborted") {
+      recitationStatus.textContent =
+        "Speech recognition issue: " + event.error;
+    }
+  };
+
+  speechRecognition.onend = () => {
+    if (recitationActive && !recitationRestarting) {
+      recitationRestarting = true;
+      window.setTimeout(() => {
+        recitationRestarting = false;
+        if (!recitationActive || !speechRecognition) return;
+        try {
+          speechRecognition.start();
+        } catch (error) {
+          // A browser may still be closing the previous recognition session.
+        }
+      }, 350);
+    } else if (!recitationActive) {
+      startRecitationBtn.disabled = false;
+      stopRecitationBtn.disabled = true;
+    }
+  };
+
+  try {
+    speechRecognition.start();
+  } catch (error) {
+    recitationActive = false;
+    startRecitationBtn.disabled = false;
+    stopRecitationBtn.disabled = true;
+    recitationStatus.textContent =
+      "Could not start the microphone. Please try again.";
+  }
+}
+
+// LOAD QURAN READER
+async function loadQuranReader(surahNumber, startingAyah) {
+  const key = `${surahNumber}:${startingAyah}`;
+
+  quranReader.hidden = false;
+  readerTitle.textContent = "📖 Quran Reader — Loading...";
+  quranVerses.textContent = "Loading surah...";
+
+  if (loadedReaderKey === key) return;
+
+  stopRecitation(false);
+  loadedReaderKey = key;
+
+  try {
+    const response = await fetch(
+      `https://api.alquran.cloud/v1/surah/${surahNumber}`
+    );
+
+    if (!response.ok) {
+      throw new Error(`Quran API returned HTTP ${response.status}`);
+    }
+
+    const result = await response.json();
+
+    if (
+      result.code !== 200 ||
+      !result.data ||
+      !Array.isArray(result.data.ayahs)
+    ) {
+      throw new Error("Could not read the ayat from the Quran API.");
+    }
+
+    const surah = result.data;
+    readerTitle.textContent =
+      `📖 ${surah.englishName} — ${surah.name}`;
+
+    renderQuranSurah(surah, startingAyah);
+
+    if (recitationStatus) {
+      recitationStatus.textContent =
+        "Press the microphone once, then recite the selected passage.";
+    }
+  } catch (error) {
+    loadedReaderKey = null;
+    console.error("Could not load Quran reader:", error);
+    readerTitle.textContent = "📖 Quran Reader";
+    quranVerses.textContent =
+      "Could not load the Quran text: " + error.message;
+  }
+}
+
+// FULL-SURAH MICROPHONE CONTROLS
+startRecitationBtn?.addEventListener("click", startRecitation);
+stopRecitationBtn?.addEventListener("click", finishRecitation);
+
+// RANDOM LOBBY CODE
+function generateLobbyCode() {
+  const characters =
+    "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+  const random = new Uint32Array(6);
+
+  crypto.getRandomValues(random);
+
+  return Array.from(random)
+    .map(
+      number =>
+        characters[number % characters.length]
+    )
+    .join("");
+}
+
+// STOP REALTIME LISTENERS
+function stopLobbyListeners() {
+  if (unsubscribeMembers) {
+    unsubscribeMembers();
+    unsubscribeMembers = null;
+  }
+
+  if (unsubscribeLobby) {
+    unsubscribeLobby();
+    unsubscribeLobby = null;
+  }
+}
+
+// CLOSE LOBBY DISPLAY
+function closeLobby() {
+  stopRecitation(false);
+  stopLobbyListeners();
+
+  currentLobbyId = null;
+  currentLobbyOwnerId = null;
+  currentMembersCount = 0;
+  loadedReaderKey = null;
+  displayedWinnerId = null;
+  if (resultOverlay) {
+    resultOverlay.hidden = true;
+    resultOverlay.classList.remove("is-winner", "is-loser");
+  }
+
+  quranReader.hidden = true;
+  quranVerses.replaceChildren();
+
+  lobbySection.hidden = true;
+  competitionSection.hidden = true;
+  ownerControls.hidden = true;
+
+  membersList.innerHTML = "";
+}
+
+// OPEN LOBBY
+function openLobby(lobbyId) {
+  closeLobby();
+
+  currentLobbyId = lobbyId;
+
+  lobbySection.hidden = false;
+  lobbyCodeDisplay.textContent = lobbyId;
+
+  status.textContent = "";
+  lobbyStatus.textContent = "Loading lobby...";
+
+  const lobbyRef = doc(
+    db,
+    "lobbies",
+    lobbyId
+  );
+
+  // LISTEN TO LOBBY STATUS
+  unsubscribeLobby = onSnapshot(
+    lobbyRef,
+
+    snapshot => {
+      if (!snapshot.exists()) {
+        status.textContent =
+          "This lobby no longer exists.";
+
+        closeLobby();
+        return;
+      }
+
+      const lobby = snapshot.data();
+
+      if (
+        lobby.quranSurahNumber &&
+        surahSelect
+      ) {
+        surahSelect.value =
+          String(lobby.quranSurahNumber);
+
+        startAyahInput.value =
+          String(lobby.startingAyah || 1);
+      }
+
+      currentLobbyOwnerId = lobby.ownerId;
+
+      const isOwner =
+        currentUser.uid === lobby.ownerId;
+
+      lobbyOwner.textContent = isOwner
+        ? "👑 You are the lobby owner"
+        : "👑 Owner: " + lobby.ownerName;
+
+      ownerControls.hidden = !isOwner;
+
+      if (lobby.winnerUid) {
+        lobbyStatus.textContent = `🏆 Winner: ${lobby.winnerName || "Player"}`;
+        competitionSection.hidden = false;
+        competitionStatus.textContent = `${lobby.winnerName || "A player"} won this competition!`;
+        startCompetitionBtn.disabled = true;
+        showCompetitionResult(lobby.winnerUid, lobby.winnerName || "Player");
+      }
+
+      if (lobby.status === "started") {
+        lobbyStatus.textContent =
+          "Competition is running!";
+
+        if (
+          lobby.quranSurahNumber &&
+          lobby.startingAyah
+        ) {
+          loadQuranReader(
+            lobby.quranSurahNumber,
+            lobby.startingAyah
+          );
+        } else {
+          quranReader.hidden = false;
+
+          readerTitle.textContent =
+            "📖 Quran Reader";
+
+          quranVerses.textContent =
+            "The owner has not saved the Quran settings for this competition.";
+        }
+
+        competitionSection.hidden = false;
+
+        competitionStatus.textContent =
+          "The competition has started. Get ready!";
+
+        startCompetitionBtn.disabled = true;
+
+      } else if (lobby.status === "waiting") {
+        lobbyStatus.textContent =
+          "Waiting for players...";
+
+        competitionSection.hidden = true;
+        startCompetitionBtn.disabled = false;
+      } else if (lobby.status === "finished") {
+        startCompetitionBtn.disabled = true;
+        competitionSection.hidden = false;
+      }
+    },
+
+    error => {
+      status.textContent =
+        "Lobby error: " + error.message;
+    }
+  );
+
+  // LISTEN TO MEMBERS
+  const membersRef = collection(
+    db,
+    "lobbies",
+    lobbyId,
+    "members"
+  );
+
+  unsubscribeMembers = onSnapshot(
+    membersRef,
+
+    snapshot => {
+      membersList.innerHTML = "";
+
+      currentMembersCount = snapshot.size;
+
+      snapshot.forEach(memberDoc => {
+        const member = memberDoc.data();
+
+        const li = document.createElement("li");
+
+        li.textContent =
+          "👤 " + (member.username || "Player");
+
+        if (
+          memberDoc.id === currentLobbyOwnerId
+        ) {
+          li.textContent += " 👑";
+        }
+
+        membersList.appendChild(li);
+      });
+
+      lobbyStatus.textContent =
+        "Players in lobby: " + snapshot.size;
+    },
+
+    error => {
+      status.textContent =
+        "Members error: " + error.message;
+    }
+  );
+}
+
+// GOOGLE LOGIN
+loginBtn.addEventListener(
+  "click",
+  async () => {
+    errorMessage.textContent = "";
+
+    try {
+      await signInWithPopup(auth, provider);
+
+    } catch (error) {
+      errorMessage.textContent = error.message;
+    }
+  }
+);
+
+// LOGOUT
+logoutBtn.addEventListener(
+  "click",
+  async () => {
+    try {
+      await signOut(auth);
+
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  }
+);
+
+// CREATE LOBBY
+createLobbyBtn.addEventListener(
+  "click",
+  async () => {
+    if (!currentUser) return;
+
+    createLobbyBtn.disabled = true;
+
+    status.textContent = "Creating lobby...";
+
+    try {
+      let code;
+      let exists = true;
+
+      while (exists) {
+        code = generateLobbyCode();
+
+        const existing = await getDoc(
+          doc(db, "lobbies", code)
+        );
+
+        exists = existing.exists();
+      }
+
+      // CREATE LOBBY DOCUMENT
+      await setDoc(
+        doc(db, "lobbies", code),
+        {
+          code: code,
+          ownerId: currentUser.uid,
+          ownerName:
+            currentUser.displayName || "Player",
+          status: "waiting",
+          createdAt: serverTimestamp()
+        }
+      );
+
+      // ADD OWNER AS FIRST PLAYER
+      await setDoc(
+        doc(
+          db,
+          "lobbies",
+          code,
+          "members",
+          currentUser.uid
+        ),
+        {
+          username:
+            currentUser.displayName || "Player",
+
+          photoURL:
+            currentUser.photoURL || "",
+
+          joinedAt: serverTimestamp()
+        }
+      );
+
+      status.textContent =
+        "Lobby created successfully!";
+
+      openLobby(code);
+
+    } catch (error) {
+      status.textContent =
+        "Error: " + error.message;
+
+    } finally {
+      createLobbyBtn.disabled = false;
+    }
+  }
+);
+
+// JOIN LOBBY
+joinLobbyBtn.addEventListener(
+  "click",
+  async () => {
+    if (!currentUser) return;
+
+    const code =
+      lobbyInput.value.trim().toUpperCase();
+
+    if (!/^[A-HJ-NP-Z2-9]{6}$/.test(code)) {
+      status.textContent =
+        "Enter a valid 6-character code.";
+
+      return;
+    }
+
+    joinLobbyBtn.disabled = true;
+
+    status.textContent = "Joining lobby...";
+
+    try {
+      const lobbyRef = doc(
+        db,
+        "lobbies",
+        code
+      );
+
+      const lobbySnapshot =
+        await getDoc(lobbyRef);
+
+      if (!lobbySnapshot.exists()) {
+        status.textContent = "Lobby not found!";
+        return;
+      }
+
+      const lobby = lobbySnapshot.data();
+
+      if (lobby.status !== "waiting") {
+        status.textContent =
+          "This competition has already started.";
+
+        return;
+      }
+
+      // ADD PLAYER
+      await setDoc(
+        doc(
+          db,
+          "lobbies",
+          code,
+          "members",
+          currentUser.uid
+        ),
+        {
+          username:
+            currentUser.displayName || "Player",
+
+          photoURL:
+            currentUser.photoURL || "",
+
+          joinedAt: serverTimestamp()
+        }
+      );
+
+      lobbyInput.value = "";
+
+      status.textContent =
+        "Successfully joined!";
+
+      openLobby(code);
+
+    } catch (error) {
+      status.textContent =
+        "Error: " + error.message;
+
+    } finally {
+      joinLobbyBtn.disabled = false;
+    }
+  }
+);
+
+// SAVE QURAN SETTINGS
+saveSurahBtn.addEventListener(
+  "click",
+  async () => {
+    if (!currentUser || !currentLobbyId) return;
+
+    if (
+      currentUser.uid !== currentLobbyOwnerId
+    ) {
+      status.textContent =
+        "Only the lobby owner can save Quran settings.";
+
+      return;
+    }
+
+    saveSurahBtn.disabled = true;
+
+    try {
+      const settings =
+        getSelectedQuranSettings();
+
+      await updateDoc(
+        doc(db, "lobbies", currentLobbyId),
+        settings
+      );
+
+      loadedReaderKey = null;
+
+      status.textContent =
+        "Quran settings saved successfully!";
+
+    } catch (error) {
+      console.error(
+        "Could not save Quran settings:",
+        error
+      );
+
+      status.textContent =
+        "Could not save Quran settings: " +
+        error.message;
+
+    } finally {
+      saveSurahBtn.disabled = false;
+    }
+  }
+);
+
+// START COMPETITION
+startCompetitionBtn.addEventListener(
+  "click",
+  async () => {
+    if (!currentUser || !currentLobbyId) return;
+
+    if (
+      currentUser.uid !== currentLobbyOwnerId
+    ) {
+      status.textContent =
+        "Only the owner can start!";
+
+      return;
+    }
+
+    startCompetitionBtn.disabled = true;
+
+    status.textContent =
+      "Starting competition...";
+
+    try {
+      const settings =
+        getSelectedQuranSettings();
+
+      await updateDoc(
+        doc(db, "lobbies", currentLobbyId),
+        {
+          ...settings,
+          status: "started",
+          startedAt: serverTimestamp()
+        }
+      );
+
+      status.textContent =
+        "Competition started!";
+
+    } catch (error) {
+      console.error(
+        "Could not start competition:",
+        error
+      );
+
+      status.textContent =
+        "Could not start competition: " +
+        error.message;
+
+      startCompetitionBtn.disabled = false;
+    }
+  }
+);
+
+// LEAVE LOBBY
+leaveLobbyBtn.addEventListener(
+  "click",
+  async () => {
+    if (!currentUser || !currentLobbyId) return;
+
+    const code = currentLobbyId;
+
+    const isOwner =
+      currentUser.uid === currentLobbyOwnerId;
+
+    try {
+      if (
+        isOwner &&
+        currentMembersCount > 1
+      ) {
+        status.textContent =
+          "The owner cannot leave while other players are in the lobby.";
+
+        return;
+      }
+
+      await deleteDoc(
+        doc(
+          db,
+          "lobbies",
+          code,
+          "members",
+          currentUser.uid
+        )
+      );
+
+      if (isOwner) {
+        await deleteDoc(
+          doc(db, "lobbies", code)
+        );
+      }
+
+      closeLobby();
+
+      status.textContent =
+        "You left the lobby.";
+
+    } catch (error) {
+      status.textContent =
+        "Error: " + error.message;
+    }
+  }
+);
+
+// AUTHENTICATION STATE
+onAuthStateChanged(
+  auth,
+  async user => {
+    currentUser = user;
+
+    closeLobby();
+
+    if (user) {
+      loginSection.hidden = true;
+      dashboard.hidden = false;
+
+      username.textContent =
+        user.displayName || "Player";
+
+      email.textContent =
+        user.email || "";
+
+      try {
+        await setDoc(
+          doc(db, "users", user.uid),
+          {
+            username:
+              user.displayName || "Player",
+
+            email: user.email,
+
+            photoURL:
+              user.photoURL || "",
+
+            lastLogin: serverTimestamp()
+          },
+          { merge: true }
+        );
+
+        status.textContent =
+          "Welcome to Quran Competition!";
+
+      } catch (error) {
+        status.textContent =
+          "Profile error: " + error.message;
+      }
+
+    } else {
+      loginSection.hidden = false;
+      dashboard.hidden = true;
+
+      status.textContent = "";
+      errorMessage.textContent = "";
+    }
+  }
+);
+
+// START LOADING THE SURAH LIST
+loadSurahs();

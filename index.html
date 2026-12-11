@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#050906">
+  <title>Quran Competition</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <header>
+    <h1>☪ Quran Competition</h1>
+    <p>Read Quran. Compete. Improve together.</p>
+  </header>
+
+  <main>
+    <section id="login-section" class="panel">
+      <h2>Welcome!</h2>
+      <p>Log in to start your Quran journey with friends.</p>
+      <button id="login-btn">Continue with Google</button>
+      <p id="error-message"></p>
+    </section>
+
+    <section id="dashboard" class="panel" hidden>
+      <h2>Welcome, <span id="username"></span>!</h2>
+      <p id="email"></p>
+
+      <div class="actions">
+        <button id="create-lobby-btn">＋ Create Lobby</button>
+      </div>
+
+      <div class="join-area">
+        <h3>Join a Lobby</h3>
+        <input id="lobby-code-input" type="text" placeholder="Enter lobby code"
+          maxlength="6" autocomplete="off">
+        <button id="join-lobby-btn">Join Lobby</button>
+      </div>
+
+      <p id="status"></p>
+
+      <div id="lobby-section" hidden>
+        <hr>
+        <h2>Your Lobby</h2>
+        <p>Share this code with your friends:</p>
+        <div id="lobby-code-display"></div>
+        <p id="lobby-status"></p>
+        <p id="lobby-owner"></p>
+        <h3>Players</h3>
+        <ul id="members-list"></ul>
+
+        <div id="owner-controls" hidden>
+          <h3>Competition Settings</h3>
+          <label for="surah-select">Choose a Surah:</label>
+          <select id="surah-select">
+            <option value="">Loading Surahs...</option>
+          </select>
+
+          <label for="start-ayah">Starting Ayah:</label>
+          <input id="start-ayah" type="number" min="1" value="1">
+          <button id="save-surah-btn">Save Quran Settings</button>
+          <button id="start-competition-btn">Start Competition</button>
+        </div>
+
+        <div id="quran-reader" hidden>
+          <hr>
+          <h2 id="reader-title">📖 Quran Reader</h2>
+
+          <div class="recitation-controls">
+            <button id="start-recitation-btn" type="button">
+              <span aria-hidden="true">🎙</span> Start reciting
+            </button>
+            <button id="stop-recitation-btn" class="secondary" type="button" disabled>
+              Finish &amp; submit
+            </button>
+            <p id="recitation-status" role="status" aria-live="polite">
+              Press the microphone once, then recite the surah.
+            </p>
+          </div>
+
+          <div class="quran-legend" aria-label="Reading colour guide">
+            <span class="legend-item"><i class="legend-dot correct"></i> Correct</span>
+            <span class="legend-item"><i class="legend-dot unsure"></i> Check</span>
+            <span class="legend-item"><i class="legend-dot incorrect"></i> Different</span>
+          </div>
+
+          <div id="quran-verses"></div>
+        </div>
+
+        <button id="leave-lobby-btn" class="secondary">Leave Lobby</button>
+      </div>
+
+      <div id="competition-section" hidden>
+        <hr>
+        <h2>☪ Competition Started!</h2>
+        <p id="competition-status">Get ready to read Quran!</p>
+      </div>
+
+      <button id="logout-btn" class="secondary">Log out</button>
+    </section>
+  </main>
+
+  <footer>Quran Competition © 2026 · Read. Compete. Improve.</footer>
+
+  <section id="result-overlay" class="result-overlay" hidden role="alertdialog" aria-modal="true" aria-labelledby="result-title">
+    <div class="result-card">
+      <div id="result-icon" class="result-icon" aria-hidden="true">🏆</div>
+      <p id="result-eyebrow" class="result-eyebrow">COMPETITION RESULT</p>
+      <h2 id="result-title">We have a winner!</h2>
+      <p id="result-message"></p>
+      <button id="result-close-btn" type="button">Back to lobby</button>
+    </div>
+    <div class="result-confetti" aria-hidden="true"></div>
+  </section>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

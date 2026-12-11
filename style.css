@@ -1,0 +1,175 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800&display=swap');
+
+:root {
+  color-scheme: dark;
+  --bg: #050906;
+  --panel: rgba(13, 23, 16, .88);
+  --panel-2: #0b140e;
+  --line: rgba(119, 255, 151, .16);
+  --green: #9cff57;
+  --green-2: #42e879;
+  --muted: #9aa99d;
+  --red: #ff344d;
+  --gold: #d7ff9a;
+  --shadow: 0 24px 80px rgba(0,0,0,.45);
+}
+* { box-sizing: border-box; }
+html { min-height: 100%; background: var(--bg); }
+body {
+  margin: 0; min-height: 100vh; color: #f3fff4;
+  font-family: 'DM Sans', Arial, sans-serif;
+  display: flex; flex-direction: column; align-items: center;
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(80,255,110,.13), transparent 34rem),
+    radial-gradient(ellipse at 90% 18%, rgba(156,255,87,.08), transparent 28rem),
+    linear-gradient(145deg, #030604, #07110a 55%, #030604);
+  overflow-x: hidden;
+}
+body::before {
+  content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .14;
+  background-image: linear-gradient(rgba(156,255,87,.08) 1px, transparent 1px), linear-gradient(90deg, rgba(156,255,87,.08) 1px, transparent 1px);
+  background-size: 46px 46px; mask-image: linear-gradient(to bottom, black, transparent 75%);
+}
+header { position: relative; text-align: center; padding: 48px 15px 18px; animation: rise .7s ease both; }
+header h1 {
+  margin: 0; font: 800 clamp(29px, 5vw, 43px)/1.1 'Outfit', sans-serif;
+  letter-spacing: -.8px; color: var(--green);
+  text-shadow: 0 0 24px rgba(156,255,87,.32);
+}
+header p { color: var(--muted); margin: 10px 0 0; letter-spacing: .3px; }
+main { position: relative; width: min(92%, 760px); margin: 25px auto 42px; z-index: 1; }
+.panel {
+  position: relative; overflow: hidden; padding: clamp(20px, 4vw, 34px);
+  text-align: center; border: 1px solid var(--line); border-radius: 25px;
+  background: linear-gradient(145deg, rgba(15,27,18,.96), rgba(7,14,9,.96));
+  box-shadow: var(--shadow), inset 0 1px rgba(255,255,255,.035);
+  backdrop-filter: blur(18px); animation: rise .65s ease both;
+}
+.panel::before {
+  content: ""; position: absolute; top: 0; left: 12%; right: 12%; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(156,255,87,.7), transparent);
+}
+h2, h3 { font-family: 'Outfit', sans-serif; }
+.panel h2 { color: var(--green); margin-top: 5px; }
+.panel h3 { color: #d9ffca; }
+.panel p { color: #aebdb1; line-height: 1.65; }
+button {
+  position: relative; overflow: hidden; border: 1px solid transparent;
+  background: linear-gradient(110deg, #a5ff63, #58ed7c); color: #061008;
+  padding: 14px 22px; border-radius: 12px; font: 800 14px 'DM Sans', sans-serif;
+  letter-spacing: .2px; cursor: pointer; margin-top: 12px; width: 100%;
+  box-shadow: 0 8px 26px rgba(92,255,112,.13);
+  transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+}
+button::after {
+  content: ""; position: absolute; inset: 0; transform: translateX(-120%);
+  background: linear-gradient(100deg, transparent, rgba(255,255,255,.34), transparent);
+  transition: transform .55s ease;
+}
+button:hover { transform: translateY(-2px); box-shadow: 0 12px 32px rgba(92,255,112,.23); filter: brightness(1.05); }
+button:hover::after { transform: translateX(120%); }
+button:active { transform: translateY(0) scale(.99); }
+button:disabled { opacity: .42; cursor: not-allowed; transform: none; box-shadow: none; }
+.secondary { background: #14251a; border-color: rgba(156,255,87,.17); color: #d8f6dd; box-shadow: none; }
+.actions { display: flex; flex-direction: column; gap: 10px; }
+.join-area { margin-top: 30px; border-top: 1px solid var(--line); padding-top: 15px; }
+input, select {
+  width: 100%; padding: 14px 15px; border: 1px solid rgba(156,255,87,.2);
+  border-radius: 12px; background: #071009; color: #f2fff3; margin-top: 10px;
+  font: 500 16px 'DM Sans', sans-serif; outline: none; transition: border .2s, box-shadow .2s;
+}
+input:focus, select:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(156,255,87,.1); }
+input { text-align: center; letter-spacing: 2px; }
+label { display: block; text-align: left; margin-top: 14px; color: #c5d6c8; }
+#lobby-code-display {
+  background: #071009; border: 1px dashed rgba(156,255,87,.55); border-radius: 14px;
+  color: var(--green); padding: 18px; font: 800 30px 'Outfit', sans-serif; letter-spacing: 5px;
+  box-shadow: inset 0 0 24px rgba(156,255,87,.04);
+}
+#members-list { text-align: left; padding: 0; list-style: none; }
+#members-list li {
+  background: rgba(156,255,87,.055); border: 1px solid rgba(156,255,87,.1);
+  padding: 13px 15px; margin: 8px 0; border-radius: 12px; color: #d9eddd;
+  animation: rise .3s ease both;
+}
+#status { color: var(--green); }
+#error-message { color: #ff7b88; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 25px 0; }
+#quran-reader { margin-top: 24px; padding-top: 2px; }
+.recitation-controls { max-width: 380px; margin: 18px auto 12px; }
+#start-recitation-btn { border-radius: 999px; min-height: 56px; font-size: 16px; }
+#start-recitation-btn:disabled { animation: none; }
+#stop-recitation-btn { margin-top: 8px; }
+#recitation-status { min-height: 24px; margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+.quran-legend { display: flex; justify-content: center; flex-wrap: wrap; gap: 14px; margin: 18px 0; color: var(--muted); font-size: 12px; }
+.legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.legend-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.legend-dot.correct { background: #64f49a; box-shadow: 0 0 10px #64f49a; }
+.legend-dot.unsure { background: #ffd45e; }
+.legend-dot.incorrect { background: #ff5269; }
+#quran-verses {
+  background: linear-gradient(145deg, #08140c, #060d08);
+  border: 1px solid rgba(156,255,87,.17); border-radius: 17px; padding: 24px 19px;
+  text-align: right; direction: rtl; line-height: 2.65;
+  font-family: "Noto Naskh Arabic", "Amiri", "Times New Roman", serif;
+  font-size: clamp(23px, 4vw, 31px); overflow-wrap: anywhere;
+  box-shadow: inset 0 0 35px rgba(156,255,87,.025);
+}
+.quran-ayah { display: inline; }
+.quran-word { display: inline; border-radius: 6px; padding: 1px 3px; transition: color .18s, background .18s, text-shadow .18s; }
+.quran-word.correct { color: #8bffb4; background: rgba(42,220,112,.13); text-shadow: 0 0 13px rgba(85,255,151,.2); }
+.quran-word.unsure { color: #ffdb77; background: rgba(255,195,55,.12); }
+.quran-word.incorrect { color: #ff7c8b; background: rgba(255,55,80,.15); }
+.ayah-marker { color: #a9ed75; font-size: .75em; white-space: nowrap; padding: 0 5px; }
+footer { margin-top: auto; padding: 25px; color: #65796a; font-size: 12px; letter-spacing: .4px; }
+[hidden] { display: none !important; }
+
+.result-overlay {
+  position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center;
+  padding: 22px; overflow: hidden; isolation: isolate;
+  background: radial-gradient(circle at center, rgba(94,0,15,.9), rgba(28,0,7,.98) 62%, #080306);
+  animation: overlayIn .45s ease both;
+}
+.result-overlay.is-winner {
+  background: radial-gradient(circle at center, rgba(17,89,40,.92), rgba(3,30,13,.98) 62%, #020805);
+}
+.result-overlay.is-loser { animation: redFlash .7s ease both; }
+.result-card {
+  position: relative; z-index: 2; width: min(100%, 520px); text-align: center;
+  padding: clamp(28px, 6vw, 48px) 25px; border-radius: 28px;
+  border: 1px solid rgba(255,255,255,.17);
+  background: linear-gradient(145deg, rgba(32,12,17,.94), rgba(12,5,8,.97));
+  box-shadow: 0 25px 100px rgba(0,0,0,.55), 0 0 55px rgba(255,30,60,.13);
+  animation: cardPop .65s cubic-bezier(.2,.8,.2,1) both;
+}
+.is-winner .result-card { background: linear-gradient(145deg, rgba(8,38,19,.96), rgba(4,17,9,.98)); box-shadow: 0 25px 100px rgba(0,0,0,.55), 0 0 60px rgba(85,255,120,.16); }
+.result-icon { font-size: 68px; margin-bottom: 10px; filter: drop-shadow(0 0 22px rgba(255,255,255,.18)); animation: trophyFloat 2.4s ease-in-out infinite; }
+.result-eyebrow { color: #ff9aa6; font-size: 11px; font-weight: 800; letter-spacing: 3px; }
+.is-winner .result-eyebrow { color: #a5ffb8; }
+.result-card h2 { color: #fff; font: 800 clamp(30px, 7vw, 48px)/1.05 'Outfit', sans-serif; margin: 12px 0; }
+.result-card p:not(.result-eyebrow) { color: #f3cbd0; font-size: 17px; line-height: 1.6; }
+.is-winner .result-card p:not(.result-eyebrow) { color: #d0f9d7; }
+.result-card button { background: #fff; color: #29050c; max-width: 260px; }
+.is-winner .result-card button { background: var(--green); color: #061008; }
+.result-confetti, .result-confetti::before, .result-confetti::after {
+  position: absolute; inset: -20%; pointer-events: none; content: "";
+  background-image: radial-gradient(circle, rgba(255,255,255,.9) 1.5px, transparent 2px), radial-gradient(circle, rgba(255,75,95,.9) 2px, transparent 3px), radial-gradient(circle, rgba(255,195,85,.9) 1.5px, transparent 2.5px);
+  background-size: 90px 110px, 130px 150px, 170px 120px; animation: confettiFall 12s linear infinite;
+  opacity: .28;
+}
+.is-winner .result-confetti { filter: hue-rotate(70deg); }
+@keyframes rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes overlayIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cardPop { from { opacity: 0; transform: translateY(25px) scale(.9); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes trophyFloat { 0%,100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-9px) rotate(3deg); } }
+@keyframes confettiFall { from { transform: translateY(-4%) rotate(0); } to { transform: translateY(8%) rotate(14deg); } }
+@keyframes redFlash { 0% { opacity: .4; filter: brightness(2.2); } 100% { opacity: 1; filter: brightness(1); } }
+@media (max-width: 520px) {
+  header { padding-top: 34px; }
+  .panel { padding: 19px; border-radius: 20px; }
+  #quran-verses { padding: 17px 12px; }
+  .result-icon { font-size: 58px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}
