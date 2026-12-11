@@ -1290,56 +1290,84 @@ saveSurahBtn.addEventListener(
 );
 
 // START COMPETITION
-startCompetitionBtn.addEventListener(
-  "click",
-  async () => {
+if (startCompetitionBtn) {
+  startCompetitionBtn.addEventListener("click", async () => {
     if (!currentUser || !currentLobbyId) {
-      if (lobbyStatus) lobbyStatus.textContent = "Open or create a lobby before starting.";
+      const message = "Open or create a lobby before starting.";
+      if (lobbyStatus) lobbyStatus.textContent = message;
+      if (status) status.textContent = message;
       return;
     }
 
     if (currentUser.uid !== currentLobbyOwnerId) {
       const message = "Only the host can start the competition.";
       if (lobbyStatus) lobbyStatus.textContent = message;
-      status.textContent = message;
+      if (status) status.textContent = message;
       return;
     }
 
+    const buttonLabel = startCompetitionBtn.textContent;
     startCompetitionBtn.disabled = true;
-    startCompetitionBtn.textContent = "Starting…";
-    if (lobbyStatus) lobbyStatus.textContent = "Starting competition…";
+    startCompetitionBtn.textContent = "Starting...";
+    if (lobbyStatus) lobbyStatus.textContent = "Starting competition...";
+    if (status) status.textContent = "Starting competition...";
 
     try {
-      // If the host has not selected a Surah yet, use the first available Surah.
-      if ((!surahSelect.value || surahSelect.value === "") && surahsByNumber.size) {
+      // Make sure the Surah list has finished loading before reading the selection.
+      if (!surahsByNumber.size) {
+        await loadSurahs();
+      }
+      if (!surahsByNumber.size) {
+        throw new Error("The Surah list could not be loaded. Refresh the page and try again.");
+      }
+
+      if (!surahSelect.value) {
         surahSelect.value = "1";
       }
+
       const settings = getSelectedQuranSettings();
       const lobbyRef = doc(db, "lobbies", currentLobbyId);
+      const runId = (globalThis.crypto && typeof globalThis.crypto.randomUUID === "function")
+        ? globalThis.crypto.randomUUID()
+        : `${Date.now()}-${currentUser.uid}`;
 
-      await updateDoc(lobbyRef, {
-        ...settings,
-        status: "started",
-        winnerUid: null,
-        winnerName: null,
-        winnerScore: null,
-        winnerFinishedAt: null,
-        competitionRunId: crypto.randomUUID(),
-        startedAt: serverTimestamp()
+      // Transaction makes the state change atomic and gives a clear error if the lobby vanished.
+      await runTransaction(db, async transaction => {
+        const lobbySnapshot = await transaction.get(lobbyRef);
+        if (!lobbySnapshot.exists()) {
+          throw new Error("This lobby no longer exists.");
+        }
+        const lobbyData = lobbySnapshot.data();
+        if (lobbyData.ownerId !== currentUser.uid) {
+          throw new Error("Only the host can start this competition.");
+        }
+        if (lobbyData.status === "started") {
+          throw new Error("This competition has already started.");
+        }
+        transaction.update(lobbyRef, {
+          ...settings,
+          status: "started",
+          winnerUid: null,
+          winnerName: null,
+          winnerScore: null,
+          winnerFinishedAt: null,
+          competitionRunId: runId,
+          startedAt: serverTimestamp()
+        });
       });
 
-      if (lobbyStatus) lobbyStatus.textContent = "Competition started! The Quran reader is loading for all players.";
-      status.textContent = "Competition started!";
+      if (lobbyStatus) lobbyStatus.textContent = "Competition started! Loading the Quran for all players...";
+      if (status) status.textContent = "Competition started!";
     } catch (error) {
       console.error("Could not start competition:", error);
-      const message = "Could not start: " + (error?.message || "Please check your connection and Firestore permissions.");
+      const message = `Could not start competition: ${error?.message || "Unknown error"}`;
       if (lobbyStatus) lobbyStatus.textContent = message;
-      status.textContent = message;
+      if (status) status.textContent = message;
       startCompetitionBtn.disabled = false;
-      startCompetitionBtn.textContent = "Start Competition";
+      startCompetitionBtn.textContent = buttonLabel || "Start Competition";
     }
-  }
-);
+  });
+}
 
 // Return to the dashboard without deleting the lobby or its membership.
 // The active lobby ID stays in the user's profile so Continue can restore it later.
@@ -1386,7 +1414,7 @@ onAuthStateChanged(
         welcomeUsername.textContent = customUsername;
         email.textContent = user.email || "";
         usernameInput.value = customUsername;
-        status.textContent = "Welcome to Quran Competition!";
+        status.textContent = "Salamoualaykom! Welcome to Quran Competition.";
         await loadCompetitionHistory();
       } catch (error) {
         status.textContent = "Profile error: " + error.message;
