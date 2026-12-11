@@ -6,7 +6,8 @@ import {
   GoogleAuthProvider,
   signInWithPopup,
   onAuthStateChanged,
-  signOut
+  signOut,
+  updateProfile
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 
 import {
@@ -14,12 +15,12 @@ import {
   doc,
   setDoc,
   getDoc,
-  deleteDoc,
   updateDoc,
   collection,
   onSnapshot,
   serverTimestamp,
-  runTransaction
+  runTransaction,
+  arrayUnion
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
 // FIREBASE CONFIG
@@ -75,6 +76,9 @@ const quranVerses = document.getElementById("quran-verses");
 const startRecitationBtn = document.getElementById("start-recitation-btn");
 const stopRecitationBtn = document.getElementById("stop-recitation-btn");
 const recitationStatus = document.getElementById("recitation-status");
+const fullQuranControls = document.getElementById("full-quran-controls");
+const fullQuranSurahSelect = document.getElementById("full-quran-surah-select");
+const fullQuranProgress = document.getElementById("full-quran-progress");
 
 const competitionSection = document.getElementById("competition-section");
 const competitionStatus = document.getElementById("competition-status");
@@ -84,6 +88,19 @@ const resultEyebrow = document.getElementById("result-eyebrow");
 const resultTitle = document.getElementById("result-title");
 const resultMessage = document.getElementById("result-message");
 const resultCloseBtn = document.getElementById("result-close-btn");
+const welcomeScreen = document.getElementById("welcome-screen");
+const welcomeUsername = document.getElementById("welcome-username");
+const dashboardContent = document.getElementById("dashboard-content");
+const continueBtn = document.getElementById("continue-btn");
+const resumeLobbyBtn = document.getElementById("resume-lobby-btn");
+const historySection = document.getElementById("history-section");
+const historyList = document.getElementById("history-list");
+const showHistoryBtn = document.getElementById("show-history-btn");
+const settingsSection = document.getElementById("settings-section");
+const showSettingsBtn = document.getElementById("show-settings-btn");
+const usernameInput = document.getElementById("username-input");
+const saveUsernameBtn = document.getElementById("save-username-btn");
+const settingsStatus = document.getElementById("settings-status");
 
 // VARIABLES
 let currentUser = null;
@@ -100,6 +117,11 @@ let expectedWordSpans = [];
 let finalRecognizedText = "";
 let displayedWinnerId = null;
 let audioContext = null;
+let pendingLobbyId = null;
+let customUsername = "";
+let currentQuranMode = "surah";
+let fullQuranSurahs = [];
+let selectedFullSurahNumber = 1;
 
 let unsubscribeMembers = null;
 let unsubscribeLobby = null;
@@ -140,6 +162,11 @@ async function loadSurahs() {
     surahSelect.innerHTML =
       '<option value="">Select a Surah</option>';
 
+    const fullOption = document.createElement("option");
+    fullOption.value = "full";
+    fullOption.textContent = "🌙 Full Quran — all 114 Surahs";
+    surahSelect.appendChild(fullOption);
+
     result.data.forEach(surah => {
       const option = document.createElement("option");
 
@@ -176,33 +203,33 @@ async function loadSurahs() {
 
 // GET SELECTED QURAN SETTINGS
 function getSelectedQuranSettings() {
-  const surahNumber = Number(surahSelect?.value);
-
-  const surah = surahsByNumber.get(surahNumber);
-
-  const startingAyah =
-    Number(startAyahInput?.value);
-
-  if (!surah) {
-    throw new Error("Please choose a Surah first.");
+  if (surahSelect?.value === "full") {
+    return {
+      quranMode: "full",
+      quranSurahNumber: 0,
+      quranSurahName: "Full Quran",
+      startingAyah: 1
+    };
   }
 
-  if (
-    !Number.isInteger(startingAyah) ||
-    startingAyah < 1 ||
-    startingAyah > surah.numberOfAyahs
-  ) {
-    throw new Error(
-      `Starting Ayah must be between 1 and ${surah.numberOfAyahs}.`
-    );
+  const surahNumber = Number(surahSelect?.value);
+  const surah = surahsByNumber.get(surahNumber);
+  const startingAyah = Number(startAyahInput?.value);
+
+  if (!surah) throw new Error("Please choose a Surah or Full Quran.");
+  if (!Number.isInteger(startingAyah) || startingAyah < 1 || startingAyah > surah.numberOfAyahs) {
+    throw new Error(`Starting Ayah must be between 1 and ${surah.numberOfAyahs}.`);
   }
 
   return {
+    quranMode: "surah",
     quranSurahNumber: surah.number,
     quranSurahName: surah.englishName,
     startingAyah
   };
 }
+
+
 
 // ARABIC TEXT NORMALIZATION
 // Removes tashkeel and normalizes common Arabic letter variants so that
@@ -328,6 +355,9 @@ function updateQuranHighlights(recognizedText, finished = false) {
       );
       matchedCount++;
       spokenIndex = bestIndex + 1;
+    } else if (!finished) {
+      // Do not scan tens of thousands of remaining Quran words on every interim event.
+      break;
     } else if (finished && expectedIndex < expectedWords.length) {
       expectedWordSpans[expectedIndex].classList.add("incorrect");
     }
@@ -420,6 +450,60 @@ function playGameSound(type) {
   }
 }
 
+async function saveCompetitionHistory(lobbyId, lobby) {
+  if (!currentUser || !lobbyId || !lobby?.winnerUid) return;
+  const runId = lobby.competitionRunId || `${lobbyId}_completed`;
+  const record = {
+    competitionRunId: runId,
+    lobbyCode: lobbyId,
+    surahName: lobby.quranSurahName || "Quran",
+    quranMode: lobby.quranMode || "surah",
+    winnerUid: lobby.winnerUid,
+    winnerName: lobby.winnerName || "Player",
+    result: currentUser.uid === lobby.winnerUid ? "won" : "participated",
+    completedAt: lobby.winnerFinishedAt || null
+  };
+  try {
+    // Each signed-in player writes only to their own profile document.
+    await updateDoc(doc(db, "users", currentUser.uid), { history: arrayUnion(record) });
+  } catch (error) {
+    console.warn("Could not archive competition history:", error);
+  }
+}
+
+async function loadCompetitionHistory() {
+  if (!currentUser || !historyList) return;
+  historyList.innerHTML = "<p>Loading history…</p>";
+  try {
+    const profileSnapshot = await getDoc(doc(db, "users", currentUser.uid));
+    const entries = profileSnapshot.data()?.history || [];
+    if (!entries.length) {
+      historyList.innerHTML = '<p class="muted-note">No completed competitions yet. Your results will appear here.</p>';
+      return;
+    }
+    entries.sort((a, b) => {
+      const at = a.completedAt?.seconds || 0;
+      const bt = b.completedAt?.seconds || 0;
+      return bt - at;
+    });
+    historyList.replaceChildren();
+    entries.forEach(entry => {
+      const card = document.createElement("article");
+      card.className = "history-item";
+      const title = document.createElement("strong");
+      title.textContent = entry.surahName || "Quran competition";
+      const detail = document.createElement("span");
+      detail.textContent = entry.result === "won" ? `🏆 You won · ${entry.winnerName}` : `Winner: ${entry.winnerName || "Player"}`;
+      const code = document.createElement("small");
+      code.textContent = `Lobby ${entry.lobbyCode || "—"}`;
+      card.append(title, detail, code);
+      historyList.appendChild(card);
+    });
+  } catch (error) {
+    historyList.textContent = "Could not load history: " + error.message;
+  }
+}
+
 function showCompetitionResult(winnerId, winnerName) {
   if (!winnerId || !resultOverlay || displayedWinnerId === winnerId) return;
   displayedWinnerId = winnerId;
@@ -443,6 +527,57 @@ function showCompetitionResult(winnerId, winnerName) {
     resultMessage.textContent = `${winnerName || "Your opponent"} won the competition. Better luck next time!`;
     resultCloseBtn.textContent = "Back to lobby";
     playGameSound("slap");
+  }
+}
+
+async function refreshFullQuranProgress() {
+  if (!currentUser || !currentLobbyId || !fullQuranProgress) return;
+  try {
+    const progressRef = doc(db, "lobbies", currentLobbyId, "progress", currentUser.uid);
+    const snapshot = await getDoc(progressRef);
+    const completed = snapshot.exists() ? (snapshot.data().completedSurahs || []) : [];
+    fullQuranProgress.textContent = `🌙 ${completed.length} / 114 Surahs completed · progress saved to your lobby`;
+  } catch (error) {
+    fullQuranProgress.textContent = "Progress will be saved when Firestore permissions allow it.";
+  }
+}
+
+async function completeFullQuranSurah(percentage) {
+  if (!currentUser || !currentLobbyId) return;
+  const progressRef = doc(db, "lobbies", currentLobbyId, "progress", currentUser.uid);
+  try {
+    await setDoc(progressRef, {
+      completedSurahs: arrayUnion(selectedFullSurahNumber),
+      lastSurahNumber: selectedFullSurahNumber,
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+    const saved = await getDoc(progressRef);
+    const completed = saved.data()?.completedSurahs || [];
+    const surah = fullQuranSurahs.find(item => item.number === selectedFullSurahNumber);
+    recitationStatus.textContent = `Saved ${surah?.englishName || "Surah"}! ${completed.length}/114 Surahs completed (${percentage}% match).`;
+    await refreshFullQuranProgress();
+
+    if (completed.length >= 114) {
+      const lobbyRef = doc(db, "lobbies", currentLobbyId);
+      const outcome = await runTransaction(db, async transaction => {
+        const lobbySnapshot = await transaction.get(lobbyRef);
+        if (!lobbySnapshot.exists()) throw new Error("This lobby no longer exists.");
+        const lobby = lobbySnapshot.data();
+        if (lobby.winnerUid) return { winnerUid: lobby.winnerUid, winnerName: lobby.winnerName };
+        const winnerName = customUsername || currentUser.displayName || "Player";
+        transaction.update(lobbyRef, {
+          winnerUid: currentUser.uid,
+          winnerName,
+          winnerScore: 100,
+          winnerFinishedAt: serverTimestamp(),
+          status: "finished"
+        });
+        return { winnerUid: currentUser.uid, winnerName };
+      });
+      showCompetitionResult(outcome.winnerUid, outcome.winnerName);
+    }
+  } catch (error) {
+    recitationStatus.textContent = "Could not save your Ramadan progress: " + error.message;
   }
 }
 
@@ -471,6 +606,10 @@ async function finishRecitation() {
 
   stopRecitation(false);
   stopRecitationBtn.disabled = true;
+  if (currentQuranMode === "full") {
+    await completeFullQuranSurah(percentage);
+    return;
+  }
   recitationStatus.textContent = `Result accepted (${percentage}%). Checking who finished first…`;
 
   try {
@@ -608,10 +747,12 @@ function startRecitation() {
 }
 
 // LOAD QURAN READER
-async function loadQuranReader(surahNumber, startingAyah) {
-  const key = `${surahNumber}:${startingAyah}`;
+async function loadQuranReader(surahNumber, startingAyah, quranMode = "surah") {
+  const key = `${quranMode}:${surahNumber}:${startingAyah}`;
 
   quranReader.hidden = false;
+  currentQuranMode = quranMode;
+  if (fullQuranControls) fullQuranControls.hidden = quranMode !== "full";
   readerTitle.textContent = "📖 Quran Reader — Loading...";
   quranVerses.textContent = "Loading surah...";
 
@@ -622,7 +763,9 @@ async function loadQuranReader(surahNumber, startingAyah) {
 
   try {
     const response = await fetch(
-      `https://api.alquran.cloud/v1/surah/${surahNumber}`
+      quranMode === "full"
+        ? "https://api.alquran.cloud/v1/quran/quran-uthmani"
+        : `https://api.alquran.cloud/v1/surah/${surahNumber}`
     );
 
     if (!response.ok) {
@@ -634,16 +777,30 @@ async function loadQuranReader(surahNumber, startingAyah) {
     if (
       result.code !== 200 ||
       !result.data ||
-      !Array.isArray(result.data.ayahs)
+      (quranMode === "full" ? !Array.isArray(result.data.surahs) : !Array.isArray(result.data.ayahs))
     ) {
-      throw new Error("Could not read the ayat from the Quran API.");
+      throw new Error("Could not read the Quran text from the Quran API.");
     }
 
-    const surah = result.data;
-    readerTitle.textContent =
-      `📖 ${surah.englishName} — ${surah.name}`;
-
-    renderQuranSurah(surah, startingAyah);
+    if (quranMode === "full") {
+      fullQuranSurahs = result.data.surahs;
+      readerTitle.textContent = "📖 Ramadan Full Quran Challenge";
+      fullQuranSurahSelect.replaceChildren();
+      fullQuranSurahs.forEach(surah => {
+        const option = document.createElement("option");
+        option.value = String(surah.number);
+        option.textContent = `${surah.number}. ${surah.englishName} (${surah.name})`;
+        fullQuranSurahSelect.appendChild(option);
+      });
+      selectedFullSurahNumber = 1;
+      fullQuranSurahSelect.value = "1";
+      renderQuranSurah(fullQuranSurahs[0], 1);
+      await refreshFullQuranProgress();
+    } else {
+      const surah = result.data;
+      readerTitle.textContent = `📖 ${surah.englishName} — ${surah.name}`;
+      renderQuranSurah(surah, startingAyah);
+    }
 
     if (recitationStatus) {
       recitationStatus.textContent =
@@ -661,6 +818,16 @@ async function loadQuranReader(surahNumber, startingAyah) {
 // FULL-SURAH MICROPHONE CONTROLS
 startRecitationBtn?.addEventListener("click", startRecitation);
 stopRecitationBtn?.addEventListener("click", finishRecitation);
+fullQuranSurahSelect?.addEventListener("change", () => {
+  const number = Number(fullQuranSurahSelect.value);
+  const surah = fullQuranSurahs.find(item => item.number === number);
+  if (!surah) return;
+  stopRecitation(false);
+  selectedFullSurahNumber = number;
+  readerTitle.textContent = `📖 ${surah.englishName} — ${surah.name}`;
+  renderQuranSurah(surah, 1);
+  recitationStatus.textContent = "Press the microphone and recite this Surah. Your progress is saved after submission.";
+});
 
 // RANDOM LOBBY CODE
 function generateLobbyCode() {
@@ -702,6 +869,9 @@ function closeLobby() {
   currentMembersCount = 0;
   loadedReaderKey = null;
   displayedWinnerId = null;
+  currentQuranMode = "surah";
+  fullQuranSurahs = [];
+  if (fullQuranControls) fullQuranControls.hidden = true;
   if (resultOverlay) {
     resultOverlay.hidden = true;
     resultOverlay.classList.remove("is-winner", "is-loser");
@@ -750,15 +920,10 @@ function openLobby(lobbyId) {
 
       const lobby = snapshot.data();
 
-      if (
-        lobby.quranSurahNumber &&
-        surahSelect
-      ) {
-        surahSelect.value =
-          String(lobby.quranSurahNumber);
-
-        startAyahInput.value =
-          String(lobby.startingAyah || 1);
+      if (surahSelect && lobby.quranSurahName) {
+        surahSelect.value = lobby.quranMode === "full" ? "full" : String(lobby.quranSurahNumber);
+        startAyahInput.value = String(lobby.startingAyah || 1);
+        startAyahInput.disabled = lobby.quranMode === "full";
       }
 
       currentLobbyOwnerId = lobby.ownerId;
@@ -773,6 +938,7 @@ function openLobby(lobbyId) {
       ownerControls.hidden = !isOwner;
 
       if (lobby.winnerUid) {
+        saveCompetitionHistory(lobbyId, lobby);
         lobbyStatus.textContent = `🏆 Winner: ${lobby.winnerName || "Player"}`;
         competitionSection.hidden = false;
         competitionStatus.textContent = `${lobby.winnerName || "A player"} won this competition!`;
@@ -784,13 +950,11 @@ function openLobby(lobbyId) {
         lobbyStatus.textContent =
           "Competition is running!";
 
-        if (
-          lobby.quranSurahNumber &&
-          lobby.startingAyah
-        ) {
+        if (lobby.quranSurahName && lobby.startingAyah) {
           loadQuranReader(
             lobby.quranSurahNumber,
-            lobby.startingAyah
+            lobby.startingAyah,
+            lobby.quranMode || "surah"
           );
         } else {
           quranReader.hidden = false;
@@ -930,7 +1094,7 @@ createLobbyBtn.addEventListener(
           code: code,
           ownerId: currentUser.uid,
           ownerName:
-            currentUser.displayName || "Player",
+            customUsername || currentUser.displayName || "Player",
           status: "waiting",
           createdAt: serverTimestamp()
         }
@@ -947,7 +1111,7 @@ createLobbyBtn.addEventListener(
         ),
         {
           username:
-            currentUser.displayName || "Player",
+            customUsername || currentUser.displayName || "Player",
 
           photoURL:
             currentUser.photoURL || "",
@@ -956,9 +1120,10 @@ createLobbyBtn.addEventListener(
         }
       );
 
-      status.textContent =
-        "Lobby created successfully!";
-
+      await setDoc(doc(db, "users", currentUser.uid), { activeLobbyId: code }, { merge: true });
+      pendingLobbyId = code;
+      if (resumeLobbyBtn) resumeLobbyBtn.hidden = true;
+      status.textContent = "Lobby created successfully!";
       openLobby(code);
 
     } catch (error) {
@@ -1026,7 +1191,7 @@ joinLobbyBtn.addEventListener(
         ),
         {
           username:
-            currentUser.displayName || "Player",
+            customUsername || currentUser.displayName || "Player",
 
           photoURL:
             currentUser.photoURL || "",
@@ -1036,10 +1201,10 @@ joinLobbyBtn.addEventListener(
       );
 
       lobbyInput.value = "";
-
-      status.textContent =
-        "Successfully joined!";
-
+      await setDoc(doc(db, "users", currentUser.uid), { activeLobbyId: code }, { merge: true });
+      pendingLobbyId = code;
+      if (resumeLobbyBtn) resumeLobbyBtn.hidden = true;
+      status.textContent = "Successfully joined!";
       openLobby(code);
 
     } catch (error) {
@@ -1128,6 +1293,11 @@ startCompetitionBtn.addEventListener(
         {
           ...settings,
           status: "started",
+          winnerUid: null,
+          winnerName: null,
+          winnerScore: null,
+          winnerFinishedAt: null,
+          competitionRunId: crypto.randomUUID(),
           startedAt: serverTimestamp()
         }
       );
@@ -1150,55 +1320,21 @@ startCompetitionBtn.addEventListener(
   }
 );
 
-// LEAVE LOBBY
-leaveLobbyBtn.addEventListener(
-  "click",
-  async () => {
-    if (!currentUser || !currentLobbyId) return;
-
-    const code = currentLobbyId;
-
-    const isOwner =
-      currentUser.uid === currentLobbyOwnerId;
-
-    try {
-      if (
-        isOwner &&
-        currentMembersCount > 1
-      ) {
-        status.textContent =
-          "The owner cannot leave while other players are in the lobby.";
-
-        return;
-      }
-
-      await deleteDoc(
-        doc(
-          db,
-          "lobbies",
-          code,
-          "members",
-          currentUser.uid
-        )
-      );
-
-      if (isOwner) {
-        await deleteDoc(
-          doc(db, "lobbies", code)
-        );
-      }
-
-      closeLobby();
-
-      status.textContent =
-        "You left the lobby.";
-
-    } catch (error) {
-      status.textContent =
-        "Error: " + error.message;
-    }
+// Return to the dashboard without deleting the lobby or its membership.
+// The active lobby ID stays in the user's profile so Continue can restore it later.
+leaveLobbyBtn.addEventListener("click", async () => {
+  if (!currentUser || !currentLobbyId) return;
+  const code = currentLobbyId;
+  pendingLobbyId = code;
+  try {
+    await setDoc(doc(db, "users", currentUser.uid), { activeLobbyId: code }, { merge: true });
+    closeLobby();
+    if (resumeLobbyBtn) resumeLobbyBtn.hidden = false;
+    status.textContent = `Lobby ${code} is saved. You can resume it whenever you are ready.`;
+  } catch (error) {
+    status.textContent = "Could not save your lobby session: " + error.message;
   }
-);
+});
 
 // AUTHENTICATION STATE
 onAuthStateChanged(
@@ -1212,40 +1348,36 @@ onAuthStateChanged(
       loginSection.hidden = true;
       dashboard.hidden = false;
 
-      username.textContent =
-        user.displayName || "Player";
-
-      email.textContent =
-        user.email || "";
-
       try {
-        await setDoc(
-          doc(db, "users", user.uid),
-          {
-            username:
-              user.displayName || "Player",
-
-            email: user.email,
-
-            photoURL:
-              user.photoURL || "",
-
-            lastLogin: serverTimestamp()
-          },
-          { merge: true }
-        );
-
-        status.textContent =
-          "Welcome to Quran Competition!";
-
+        const userRef = doc(db, "users", user.uid);
+        const beforeProfile = await getDoc(userRef);
+        await setDoc(userRef, {
+          ...(beforeProfile.exists() ? {} : { username: user.displayName || "Player" }),
+          email: user.email,
+          photoURL: user.photoURL || "",
+          lastLogin: serverTimestamp()
+        }, { merge: true });
+        const profileSnapshot = await getDoc(userRef);
+        const profile = profileSnapshot.data() || {};
+        customUsername = profile.username || user.displayName || "Player";
+        pendingLobbyId = profile.activeLobbyId || null;
+        username.textContent = customUsername;
+        welcomeUsername.textContent = customUsername;
+        email.textContent = user.email || "";
+        usernameInput.value = customUsername;
+        status.textContent = "Welcome to Quran Competition!";
+        await loadCompetitionHistory();
       } catch (error) {
-        status.textContent =
-          "Profile error: " + error.message;
+        status.textContent = "Profile error: " + error.message;
       }
+      welcomeScreen.hidden = false;
+      dashboardContent.hidden = true;
 
     } else {
       loginSection.hidden = false;
       dashboard.hidden = true;
+      pendingLobbyId = null;
+      customUsername = "";
 
       status.textContent = "";
       errorMessage.textContent = "";
@@ -1255,3 +1387,90 @@ onAuthStateChanged(
 
 // START LOADING THE SURAH LIST
 loadSurahs();
+
+
+// POST-LOGIN HOME: keep the app behind a simple Continue screen.
+continueBtn?.addEventListener("click", async () => {
+  welcomeScreen.hidden = true;
+  dashboardContent.hidden = false;
+  await loadCompetitionHistory();
+  if (pendingLobbyId) {
+    try {
+      const savedLobby = await getDoc(doc(db, "lobbies", pendingLobbyId));
+      if (savedLobby.exists()) {
+        if (resumeLobbyBtn) resumeLobbyBtn.hidden = true;
+        openLobby(pendingLobbyId);
+        status.textContent = "Your previous lobby session has been restored.";
+      } else {
+        pendingLobbyId = null;
+        await setDoc(doc(db, "users", currentUser.uid), { activeLobbyId: null }, { merge: true });
+      }
+    } catch (error) {
+      status.textContent = "Could not restore your previous lobby: " + error.message;
+    }
+  }
+});
+
+showHistoryBtn?.addEventListener("click", async () => {
+  historySection.hidden = !historySection.hidden;
+  settingsSection.hidden = true;
+  if (!historySection.hidden) await loadCompetitionHistory();
+});
+
+showSettingsBtn?.addEventListener("click", () => {
+  settingsSection.hidden = !settingsSection.hidden;
+  historySection.hidden = true;
+});
+
+saveUsernameBtn?.addEventListener("click", async () => {
+  if (!currentUser) return;
+  const nextName = usernameInput.value.trim().replace(/\s+/g, " ");
+  if (nextName.length < 2 || nextName.length > 24) {
+    settingsStatus.textContent = "Username must be between 2 and 24 characters.";
+    return;
+  }
+  saveUsernameBtn.disabled = true;
+  try {
+    await updateProfile(currentUser, { displayName: nextName });
+    customUsername = nextName;
+    await setDoc(doc(db, "users", currentUser.uid), { username: nextName }, { merge: true });
+    username.textContent = nextName;
+    welcomeUsername.textContent = nextName;
+    if (currentLobbyId) {
+      await setDoc(doc(db, "lobbies", currentLobbyId, "members", currentUser.uid), { username: nextName }, { merge: true });
+      if (currentUser.uid === currentLobbyOwnerId) {
+        await setDoc(doc(db, "lobbies", currentLobbyId), { ownerName: nextName }, { merge: true });
+      }
+    }
+    settingsStatus.textContent = "Username updated and saved!";
+  } catch (error) {
+    settingsStatus.textContent = "Could not update username: " + error.message;
+  } finally {
+    saveUsernameBtn.disabled = false;
+  }
+});
+
+// Full Quran mode has no single-surah starting-ayah setting.
+surahSelect?.addEventListener("change", () => {
+  const isFull = surahSelect.value === "full";
+  startAyahInput.disabled = isFull;
+  if (isFull) startAyahInput.value = "1";
+});
+
+resumeLobbyBtn?.addEventListener("click", async () => {
+  if (!pendingLobbyId || !currentUser) return;
+  try {
+    const savedLobby = await getDoc(doc(db, "lobbies", pendingLobbyId));
+    if (!savedLobby.exists()) {
+      resumeLobbyBtn.hidden = true;
+      pendingLobbyId = null;
+      await setDoc(doc(db, "users", currentUser.uid), { activeLobbyId: null }, { merge: true });
+      status.textContent = "That saved lobby no longer exists.";
+      return;
+    }
+    resumeLobbyBtn.hidden = true;
+    openLobby(pendingLobbyId);
+  } catch (error) {
+    status.textContent = "Could not resume lobby: " + error.message;
+  }
+});

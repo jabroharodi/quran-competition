@@ -23,8 +23,32 @@
     </section>
 
     <section id="dashboard" class="panel" hidden>
+      <section id="welcome-screen" class="welcome-screen">
+        <p class="eyebrow">YOUR QURAN JOURNEY</p>
+        <h2>Welcome back, <span id="welcome-username">friend</span>!</h2>
+        <p>Your lobbies, progress and competition history are saved.</p>
+        <button id="continue-btn" type="button">VERDER GAAN <span aria-hidden="true">→</span></button>
+      </section>
+
+      <div id="dashboard-content" hidden>
       <h2>Welcome, <span id="username"></span>!</h2>
       <p id="email"></p>
+      <div class="quick-nav">
+        <button id="show-history-btn" class="secondary" type="button">🏆 History</button>
+        <button id="show-settings-btn" class="secondary" type="button">⚙️ Settings</button>
+      </div>
+      <section id="settings-section" class="sub-panel" hidden>
+        <h3>⚙️ Account settings</h3>
+        <label for="username-input">Your username</label>
+        <input id="username-input" type="text" maxlength="24" placeholder="Choose a username" autocomplete="nickname">
+        <button id="save-username-btn" type="button">Save username</button>
+        <p id="settings-status" role="status"></p>
+      </section>
+      <section id="history-section" class="sub-panel" hidden>
+        <h3>🏆 Competition history</h3>
+        <p class="muted-note">Your completed competitions stay saved to your account.</p>
+        <div id="history-list"><p>Loading history…</p></div>
+      </section>
 
       <div class="actions">
         <button id="create-lobby-btn">＋ Create Lobby</button>
@@ -38,6 +62,7 @@
       </div>
 
       <p id="status"></p>
+      <button id="resume-lobby-btn" class="secondary" type="button" hidden>↻ Resume saved lobby</button>
 
       <div id="lobby-section" hidden>
         <hr>
@@ -51,12 +76,12 @@
 
         <div id="owner-controls" hidden>
           <h3>Competition Settings</h3>
-          <label for="surah-select">Choose a Surah:</label>
+          <label for="surah-select">Choose your challenge:</label>
           <select id="surah-select">
             <option value="">Loading Surahs...</option>
           </select>
 
-          <label for="start-ayah">Starting Ayah:</label>
+          <label for="start-ayah">Starting Ayah (single surah):</label>
           <input id="start-ayah" type="number" min="1" value="1">
           <button id="save-surah-btn">Save Quran Settings</button>
           <button id="start-competition-btn">Start Competition</button>
@@ -65,6 +90,12 @@
         <div id="quran-reader" hidden>
           <hr>
           <h2 id="reader-title">📖 Quran Reader</h2>
+
+          <div id="full-quran-controls" class="full-quran-controls" hidden>
+            <label for="full-quran-surah-select">Ramadan challenge · choose the Surah you are reciting</label>
+            <select id="full-quran-surah-select"></select>
+            <p id="full-quran-progress" class="muted-note">Your completed Surahs are saved automatically.</p>
+          </div>
 
           <div class="recitation-controls">
             <button id="start-recitation-btn" type="button">
@@ -87,7 +118,7 @@
           <div id="quran-verses"></div>
         </div>
 
-        <button id="leave-lobby-btn" class="secondary">Leave Lobby</button>
+        <button id="leave-lobby-btn" class="secondary">Back to dashboard (save session)</button>
       </div>
 
       <div id="competition-section" hidden>
@@ -97,6 +128,7 @@
       </div>
 
       <button id="logout-btn" class="secondary">Log out</button>
+      </div><!-- /dashboard-content -->
     </section>
   </main>
 
