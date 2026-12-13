@@ -98,6 +98,18 @@ const personalRiwayahSelect = document.getElementById("personal-riwayah-select")
 const lobbyRiwayahSelect = document.getElementById("lobby-riwayah-select");
 const settingsRiwayahSelect = document.getElementById("settings-riwayah-select");
 const saveRiwayahBtn = document.getElementById("save-riwayah-btn");
+const languageSelect = document.getElementById("language-select");
+const resultOverlay = document.getElementById("result-overlay");
+const resultCard = resultOverlay?.querySelector(".result-card");
+const resultTitle = document.getElementById("result-title");
+const resultSubtitle = document.getElementById("result-subtitle");
+const resultEmoji = document.getElementById("result-emoji");
+const resultCloseBtn = document.getElementById("result-close-btn");
+const confettiLayer = document.getElementById("confetti-layer");
+let currentLanguage = localStorage.getItem("quran-language") || "nl";
+let lastSlapAt = 0;
+let resultShownForLobby = null;
+let completionSent = false;
 let preferredRiwayah = "hafs";
 const riwayahCache = new Map();
 const RIWAYAH_NAMES = { hafs: "Hafs", warsh: "Warsh", qalun: "Qalun", shubah: "Shubah", duri: "Duri", susi: "Susi", bazzi: "Bazzi" };
@@ -313,6 +325,33 @@ function clearInterimHighlights() {
   interimWordIndexes = [];
 }
 
+function playSlapEffect() {
+  const now = Date.now();
+  if (now - lastSlapAt < 850) return;
+  lastSlapAt = now;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const duration = 0.13;
+    const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * duration), ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 2;
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 1200;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.55, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+    noise.connect(filter).connect(gain).connect(ctx.destination);
+    noise.start();
+    noise.stop(ctx.currentTime + duration);
+    noise.onended = () => ctx.close();
+  } catch (error) { console.warn("Could not play pronunciation sound:", error); }
+}
+
 function markRecognisedWords(transcript, isFinal) {
   const spokenWords = transcript.split(/\s+/).map(normalizeArabicWord).filter(Boolean);
   if (!spokenWords.length) return;
@@ -333,10 +372,11 @@ function markRecognisedWords(transcript, isFinal) {
 
     if (matchIndex >= 0) {
       if (isFinal) {
+        if (matchIndex > cursor) playSlapEffect();
         for (let i = cursor; i < matchIndex; i++) {
           if (activeAyahWords[i].status === "waiting") {
-            activeAyahWords[i].status = "unsure";
-            activeAyahWords[i].element.className = "quran-word unsure";
+            activeAyahWords[i].status = "incorrect";
+            activeAyahWords[i].element.className = "quran-word incorrect";
           }
         }
         activeAyahWords[matchIndex].status = "correct";
@@ -349,9 +389,74 @@ function markRecognisedWords(transcript, isFinal) {
         interimWordIndexes.push(matchIndex);
         cursor = matchIndex + 1;
       }
+    } else if (isFinal) {
+      const expected = activeAyahWords[cursor];
+      if (expected && expected.status !== "correct") {
+        expected.status = "incorrect";
+        expected.element.className = "quran-word incorrect";
+        playSlapEffect();
+      }
     }
   }
   updateWordProgress();
+  if (isFinal && recognisedWordCount >= activeAyahWords.length && activeAyahWords.length) {
+    completeCompetitionReading().catch(error => console.error("Could not submit completion:", error));
+  }
+}
+
+function createConfetti(isWinner) {
+  if (!confettiLayer) return;
+  confettiLayer.replaceChildren();
+  const colors = isWinner
+    ? ["#a5ff63", "#58ed7c", "#f5fff0", "#ffd76a", "#6be8ff"]
+    : ["#ff344d", "#ff7180", "#b30d2b", "#ffd5da"];
+  for (let i = 0; i < 95; i++) {
+    const piece = document.createElement("i");
+    piece.className = "confetti-piece";
+    piece.style.left = `${Math.random() * 100}%`;
+    piece.style.background = colors[i % colors.length];
+    piece.style.setProperty("--fall", `${2.2 + Math.random() * 2.2}s`);
+    piece.style.setProperty("--drift", `${Math.round((Math.random() - .5) * 260)}px`);
+    piece.style.setProperty("--spin", `${Math.round(Math.random() * 360)}deg`);
+    piece.style.animationDelay = `${Math.random() * .9}s`;
+    confettiLayer.appendChild(piece);
+  }
+}
+
+function showCompetitionResult(winnerId, winnerName) {
+  if (!currentUser || !currentLobbyId || resultShownForLobby === currentLobbyId) return;
+  const isWinner = winnerId === currentUser.uid;
+  resultShownForLobby = currentLobbyId;
+  resultCard?.classList.toggle("loser", !isWinner);
+  resultEmoji.textContent = isWinner ? "🏆✨" : "💔";
+  resultTitle.textContent = isWinner
+    ? "MASHALLAH!"
+    : currentLanguage === "nl" ? "JE HEBT VERLOREN" : currentLanguage === "fr" ? "TU AS PERDU" : "YOU LOST";
+  resultSubtitle.textContent = isWinner
+    ? (currentLanguage === "nl" ? `${profileUsername} HEEFT GEWONNEN!` : currentLanguage === "fr" ? `${profileUsername} A GAGNÉ !` : `${profileUsername} WON!`)
+    : (currentLanguage === "nl" ? `${winnerName || "Een andere speler"} heeft gewonnen. Volgende keer beter!` : currentLanguage === "fr" ? `${winnerName || "Un autre joueur"} a gagné. Bonne chance la prochaine fois !` : `${winnerName || "Another player"} won. Better luck next time!`);
+  resultCloseBtn.textContent = currentLanguage === "nl" ? "Verdergaan" : currentLanguage === "fr" ? "Continuer" : "Continue";
+  resultOverlay.hidden = false;
+  createConfetti(isWinner);
+}
+
+async function completeCompetitionReading() {
+  if (!currentUser || !currentLobbyId || completionSent) return;
+  completionSent = true;
+  const lobbyRef = doc(db, "lobbies", currentLobbyId);
+  const memberRef = doc(db, "lobbies", currentLobbyId, "members", currentUser.uid);
+  try {
+    await setDoc(memberRef, {
+      username: profileUsername || currentUser.displayName || "Player",
+      completed: true,
+      completedAt: serverTimestamp()
+    }, { merge: true });
+    // The lobby owner selects the earliest completed member in the live members listener.
+    // This keeps lobby updates compatible with owner-only Firestore lobby rules.
+  } catch (error) {
+    completionSent = false;
+    throw error;
+  }
 }
 
 async function loadQuranReader(surahNumber, startingAyah, riwayah = "hafs") {
@@ -500,6 +605,9 @@ function closeLobby() {
   currentLobbyOwnerId = null;
   currentMembersCount = 0;
   loadedReaderKey = null;
+  completionSent = false;
+  resultShownForLobby = null;
+  if (resultOverlay) resultOverlay.hidden = true;
   quranReader.hidden = true;
   quranVerses.replaceChildren();
 
@@ -551,6 +659,7 @@ function openLobby(lobbyId) {
         : "👑 Owner: " + lobby.ownerName;
 
       ownerControls.hidden = !isOwner;
+      if (lobby.winnerId) showCompetitionResult(lobby.winnerId, lobby.winnerName);
 
       if (lobby.status === "started") {
         lobbyStatus.textContent = "Competition is running!";
@@ -591,6 +700,25 @@ function openLobby(lobbyId) {
     snapshot => {
       membersList.innerHTML = "";
       currentMembersCount = snapshot.size;
+
+      // Owner records the first finisher as the winner. Other players only write their own member record.
+      if (currentUser?.uid === currentLobbyOwnerId) {
+        const completedPlayers = snapshot.docs
+          .filter(item => item.data().completed === true)
+          .sort((a, b) => (a.data().completedAt?.toMillis?.() || 0) - (b.data().completedAt?.toMillis?.() || 0));
+        if (completedPlayers.length) {
+          const first = completedPlayers[0];
+          getDoc(doc(db, "lobbies", lobbyId)).then(lobbySnapshot => {
+            if (lobbySnapshot.exists() && !lobbySnapshot.data().winnerId) {
+              updateDoc(doc(db, "lobbies", lobbyId), {
+                winnerId: first.id,
+                winnerName: first.data().username || "Player",
+                finishedAt: serverTimestamp()
+              }).catch(error => console.error("Could not record competition winner:", error));
+            }
+          }).catch(error => console.error("Could not check competition result:", error));
+        }
+      }
 
       snapshot.forEach(memberDoc => {
         const member = memberDoc.data();
@@ -1013,6 +1141,49 @@ saveRiwayahBtn.addEventListener("click", async () => {
     saveRiwayahBtn.disabled = false;
   }
 });
+
+
+// Interface language: Dutch, English and French. Quran text itself stays Arabic.
+const UI_TEXT = {
+  nl: {
+    "login-heading":"Welkom!", "login-description":"Log in om je Quran-reis met vrienden te beginnen.",
+    "login-btn":"Doorgaan met Google", "show-home-btn":"Start", "show-history-btn":"Geschiedenis", "show-settings-btn":"Instellingen", "show-lobbies-btn":"Competities", "logout-btn":"Uitloggen",
+    "continue-btn":"VERDERGAAN", "continue-reading-btn":"Verder lezen", "create-lobby-btn":"＋ Lobby maken", "join-lobby-btn":"Deelnemen", "start-personal-reading-btn":"Begin met lezen", "save-username-btn":"Gebruikersnaam opslaan", "save-riwayah-btn":"Leesvoorkeur opslaan",
+    "start-mic-btn":"🎙 Microfoon starten", "stop-mic-btn":"Microfoon stoppen", "save-surah-btn":"Quran-instellingen opslaan", "start-competition-btn":"Competitie starten", "leave-lobby-btn":"Lobby verlaten", "result-close-btn":"Verdergaan", "header-tagline":"Lees Quran. Daag elkaar uit. Groei samen.", "welcome-title":"Welkom bij Quran Competition", "welcome-description":"Lees de Quran, bewaar je voortgang en speel met familie en vrienden.", "continue-heading":"Verder lezen", "continue-description":"Ga verder waar je gebleven was.", "create-lobby-heading":"Maak een lobby", "create-lobby-description":"Start een nieuwe competitie en nodig familie of vrienden uit.", "join-lobby-heading":"Word lid van een lobby", "join-lobby-description":"Vul de code van zes tekens van je vriend in.", "read-quran-heading":"Lees de Quran", "personal-surah-label":"Kies een Surah of de volledige Quran", "personal-riwayah-label":"Kies je riwayah", "personal-riwayah-note":"Ayahnummering kan verschillen per riwayah. Je keuze wordt bij elke leessessie bewaard.", "personal-start-label":"Begin-ayah", "history-heading":"Leesgeschiedenis", "history-description":"Je opgeslagen sessies blijven aan je account gekoppeld.", "settings-heading":"Instellingen", "username-label":"Gebruikersnaam", "reading-preferences-heading":"Leesvoorkeuren", "default-riwayah-label":"Standaard riwayah", "lobby-heading":"Jouw lobby", "share-code-text":"Deel deze code met je vrienden:", "players-heading":"Spelers", "competition-settings-heading":"Competitie-instellingen", "lobby-surah-label":"Kies een Surah of de volledige Quran", "lobby-riwayah-label":"Riwayah van de competitie", "lobby-riwayah-note":"Alle spelers in deze lobby lezen dezelfde riwayah.", "lobby-start-label":"Begin-ayah", "legend-correct":"🟢 Correct herkend", "legend-wrong":"🔴 Uitspraak controleren", "legend-unchecked":"⚪ Nog niet gecontroleerd", "competition-started-heading":"☪ Competitie gestart!"
+  },
+  en: {
+    "login-heading":"Welcome!", "login-description":"Log in to start your Quran journey with friends.",
+    "login-btn":"Continue with Google", "show-home-btn":"Home", "show-history-btn":"History", "show-settings-btn":"Settings", "show-lobbies-btn":"Competitions", "logout-btn":"Log out",
+    "continue-btn":"CONTINUE", "continue-reading-btn":"Continue reading", "create-lobby-btn":"＋ Create Lobby", "join-lobby-btn":"Join Lobby", "start-personal-reading-btn":"Start reading", "save-username-btn":"Save username", "save-riwayah-btn":"Save reading preference",
+    "start-mic-btn":"🎙 Start microphone", "stop-mic-btn":"Stop microphone", "save-surah-btn":"Save Quran settings", "start-competition-btn":"Start competition", "leave-lobby-btn":"Leave Lobby", "result-close-btn":"Continue", "header-tagline":"Read Quran. Compete. Improve together.", "welcome-title":"Welcome to Quran Competition", "welcome-description":"Read the Quran, save your progress and compete with family and friends.", "continue-heading":"Continue reading", "continue-description":"Pick up where you last stopped.", "create-lobby-heading":"Create a lobby", "create-lobby-description":"Start a new competition and invite your family or friends.", "join-lobby-heading":"Join a lobby", "join-lobby-description":"Enter the six-character code from your friend.", "read-quran-heading":"Read the Quran", "personal-surah-label":"Choose a Surah or the full Quran", "personal-riwayah-label":"Choose your Riwayah", "personal-riwayah-note":"Ayah numbering can differ between riwayat. Your selection is saved with each reading session.", "personal-start-label":"Starting Ayah", "history-heading":"Reading history", "history-description":"Your saved sessions stay linked to your account.", "settings-heading":"Settings", "username-label":"Username", "reading-preferences-heading":"Reading preferences", "default-riwayah-label":"Default Riwayah", "lobby-heading":"Your Lobby", "share-code-text":"Share this code with your friends:", "players-heading":"Players", "competition-settings-heading":"Competition settings", "lobby-surah-label":"Choose a Surah or the full Quran", "lobby-riwayah-label":"Competition Riwayah", "lobby-riwayah-note":"All players in this lobby will read the same riwayah.", "lobby-start-label":"Starting Ayah", "legend-correct":"🟢 Recognised correctly", "legend-wrong":"🔴 Check pronunciation", "legend-unchecked":"⚪ Not checked yet", "competition-started-heading":"☪ Competition Started!"
+  },
+  fr: {
+    "login-heading":"Bienvenue !", "login-description":"Connectez-vous pour commencer votre parcours du Coran avec vos amis.",
+    "login-btn":"Continuer avec Google", "show-home-btn":"Accueil", "show-history-btn":"Historique", "show-settings-btn":"Paramètres", "show-lobbies-btn":"Compétitions", "logout-btn":"Déconnexion",
+    "continue-btn":"CONTINUER", "continue-reading-btn":"Continuer la lecture", "create-lobby-btn":"＋ Créer un salon", "join-lobby-btn":"Rejoindre", "start-personal-reading-btn":"Commencer la lecture", "save-username-btn":"Enregistrer le pseudo", "save-riwayah-btn":"Enregistrer la préférence",
+    "start-mic-btn":"🎙 Démarrer le micro", "stop-mic-btn":"Arrêter le micro", "save-surah-btn":"Enregistrer les réglages du Coran", "start-competition-btn":"Démarrer la compétition", "leave-lobby-btn":"Quitter le salon", "result-close-btn":"Continuer", "header-tagline":"Lisez le Coran. Jouez ensemble. Progressez.", "welcome-title":"Bienvenue dans Quran Competition", "welcome-description":"Lisez le Coran, sauvegardez votre progression et jouez avec votre famille et vos amis.", "continue-heading":"Continuer la lecture", "continue-description":"Reprenez là où vous vous êtes arrêté.", "create-lobby-heading":"Créer un salon", "create-lobby-description":"Lancez une compétition et invitez votre famille ou vos amis.", "join-lobby-heading":"Rejoindre un salon", "join-lobby-description":"Entrez le code à six caractères de votre ami.", "read-quran-heading":"Lire le Coran", "personal-surah-label":"Choisissez une sourate ou le Coran complet", "personal-riwayah-label":"Choisissez votre riwaya", "personal-riwayah-note":"La numérotation des ayats peut varier selon la riwaya. Votre choix est sauvegardé avec chaque session.", "personal-start-label":"Ayah de départ", "history-heading":"Historique de lecture", "history-description":"Vos sessions sauvegardées restent liées à votre compte.", "settings-heading":"Paramètres", "username-label":"Nom d'utilisateur", "reading-preferences-heading":"Préférences de lecture", "default-riwayah-label":"Riwaya par défaut", "lobby-heading":"Votre salon", "share-code-text":"Partagez ce code avec vos amis :", "players-heading":"Joueurs", "competition-settings-heading":"Paramètres de compétition", "lobby-surah-label":"Choisissez une sourate ou le Coran complet", "lobby-riwayah-label":"Riwaya de la compétition", "lobby-riwayah-note":"Tous les joueurs de ce salon liront la même riwaya.", "lobby-start-label":"Ayah de départ", "legend-correct":"🟢 Correctement reconnu", "legend-wrong":"🔴 Vérifier la prononciation", "legend-unchecked":"⚪ Pas encore vérifié", "competition-started-heading":"☪ Compétition commencée !"
+  }
+};
+function applyLanguage(language) {
+  currentLanguage = UI_TEXT[language] ? language : "nl";
+  localStorage.setItem("quran-language", currentLanguage);
+  document.documentElement.lang = currentLanguage;
+  if (languageSelect) languageSelect.value = currentLanguage;
+  const dictionary = UI_TEXT[currentLanguage];
+  for (const [key, value] of Object.entries(dictionary)) {
+    const element = document.getElementById(key);
+    if (element) element.textContent = value;
+  }
+  if (resultOverlay && !resultOverlay.hidden) {
+    resultCloseBtn.textContent = dictionary["result-close-btn"];
+  }
+}
+if (languageSelect) {
+  languageSelect.value = currentLanguage;
+  languageSelect.addEventListener("change", () => applyLanguage(languageSelect.value));
+}
+if (resultCloseBtn) resultCloseBtn.addEventListener("click", () => { resultOverlay.hidden = true; });
+applyLanguage(currentLanguage);
 
 // AUTHENTICATION STATE
 onAuthStateChanged(auth, async user => {

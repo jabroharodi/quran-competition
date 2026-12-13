@@ -5,3 +5,24 @@
 
 /* Riwayah picker and saved reading sessions */
 .riwayah-note{margin:7px 0 12px!important;font-size:12px!important;line-height:1.5!important}.history-item button{width:auto;align-self:flex-start;min-width:150px;padding:10px 16px;margin-top:6px}.history-item{transition:border-color .2s,background .2s}.history-item:hover{border-color:rgba(156,255,87,.32);background:rgba(156,255,87,.075)}#personal-reader{margin-top:22px;padding-top:12px}#personal-reader-title{color:var(--green)}#personal-reader-verses{margin-top:14px}
+
+
+/* Language picker in the top corners */
+.header-tools{top:12px;right:16px;left:auto}
+.header-tools select{min-width:145px}
+/* Pronunciation feedback */
+.quran-word.incorrect{color:#ff4058!important;background:rgba(255,45,75,.22);text-shadow:0 0 12px rgba(255,45,75,.45);text-decoration:underline wavy #ff4058;text-underline-offset:5px;animation:wrongFlash .45s ease}
+@keyframes wrongFlash{0%{background:rgba(255,45,75,.55)}100%{background:rgba(255,45,75,.22)}}
+/* Winner and loser celebration */
+.result-overlay{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:20px;background:rgba(1,7,3,.84);backdrop-filter:blur(8px);overflow:hidden}
+.result-card{position:relative;z-index:2;width:min(92vw,460px);padding:36px 25px;text-align:center;border:1px solid rgba(156,255,87,.45);border-radius:24px;background:linear-gradient(145deg,#102719,#07110a);box-shadow:0 20px 90px rgba(0,0,0,.65),0 0 45px rgba(156,255,87,.15);animation:resultPop .5s cubic-bezier(.2,.8,.2,1) both}
+.result-card.loser{border-color:rgba(255,52,77,.55);box-shadow:0 20px 90px rgba(0,0,0,.65),0 0 45px rgba(255,52,77,.16)}
+.result-card h2{font:900 clamp(32px,8vw,52px)/1.05 'Outfit',sans-serif;color:var(--green);margin:12px 0;text-shadow:0 0 24px rgba(156,255,87,.3)}
+.result-card.loser h2{color:#ff4058;text-shadow:0 0 24px rgba(255,52,77,.35)}
+.result-card p{color:#e8f4e9;font-size:19px;font-weight:800}
+.result-emoji{font-size:64px;filter:drop-shadow(0 0 18px rgba(156,255,87,.3))}
+.confetti-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.confetti-piece{position:absolute;top:-18px;width:9px;height:15px;opacity:.95;animation:confettiFall var(--fall,3.2s) linear forwards;transform:rotate(var(--spin,0deg));border-radius:2px}
+@keyframes confettiFall{to{transform:translate3d(var(--drift,0px),110vh,0) rotate(900deg);opacity:.85}}
+@keyframes resultPop{from{opacity:0;transform:translateY(18px) scale(.92)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:600px){.header-tools{left:12px;right:12px;width:calc(100% - 24px);justify-content:center}.header-tools select{flex:1;max-width:180px}.header-tools label{font-size:11px}}
