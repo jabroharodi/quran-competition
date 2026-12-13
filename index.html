@@ -1,169 +1,56 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#050906">
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#050906"><meta name="description" content="Read Quran. Compete. Improve together.">
   <title>Quran Competition</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=DM+Sans:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-
   <header>
-    <div class="header-tools" aria-label="Website language">
-      <label for="language-select">Language</label>
-      <select id="language-select" name="language" aria-label="Choose website language">
-        <option value="en" selected>English</option>
-        <option value="nl">Nederlands</option>
-        <option value="ar">العربية</option>
-      </select>
-    </div>
-    <h1>☪ Quran Competition</h1>
-    <p>Read Quran. Compete. Improve together.</p>
+    <h1>☪ Quran Competition</h1><p>Read Quran. Compete. Improve together.</p>
   </header>
-
   <main>
     <section id="login-section" class="panel">
-      <h2>Salamoualaykom!</h2>
-      <p>Log in to start your Quran journey with friends.</p>
-      <button id="login-btn">Continue with Google</button>
-      <p id="error-message"></p>
+      <h2>Welcome!</h2><p>Log in to start your Quran journey with friends.</p>
+      <button id="login-btn">Continue with Google</button><p id="error-message" role="alert"></p>
     </section>
 
     <section id="dashboard" class="panel" hidden>
       <section id="welcome-screen" class="welcome-screen">
-        <p class="eyebrow">YOUR QURAN JOURNEY</p>
-        <h2>Salamoualaykom, <span id="welcome-username">friend</span>!</h2>
-        <p>Your lobbies, progress and competition history are saved.</p>
-        <button id="continue-btn" type="button">VERDER GAAN <span aria-hidden="true">→</span></button>
+        <span class="eyebrow">ASSALAMU ALAIKUM</span><h2>Welcome to Quran Competition</h2>
+        <p>Read Quran, keep your progress and compete with family and friends.</p>
+        <button id="continue-btn">CONTINUE</button>
       </section>
+      <section id="app-home" hidden>
+        <div class="account-row"><div><h2>Welcome, <span id="username"></span>!</h2><p id="email" class="muted-note"></p></div><button id="logout-btn" class="secondary">Log out</button></div>
+        <nav class="quick-nav"><button id="show-home-btn" class="secondary">Home</button><button id="show-history-btn" class="secondary">History</button><button id="show-settings-btn" class="secondary">Settings</button><button id="show-lobbies-btn" class="secondary">Competitions</button></nav>
 
-      <div id="dashboard-content" hidden>
-        <h2>Salamoualaykom, <span id="username"></span>!</h2>
-        <p id="email"></p>
-        <div class="quick-nav">
-          <button id="show-history-btn" class="secondary" type="button">🏆 History</button>
-          <button id="show-settings-btn" class="secondary" type="button">⚙️ Settings</button>
-        </div>
-
-        <section id="settings-section" class="sub-panel" hidden>
-          <h3>⚙️ Account settings</h3>
-          <label for="username-input">Your username</label>
-          <input id="username-input" type="text" maxlength="24" placeholder="Choose a username" autocomplete="nickname">
-          <button id="save-username-btn" type="button">Save username</button>
-          <p id="settings-status" role="status"></p>
+        <section id="home-view">
+          <div class="sub-panel"><h3>Continue reading</h3><p class="muted-note">Pick up where you last stopped.</p><button id="continue-reading-btn">Continue reading</button></div>
+          <div class="dashboard-grid">
+            <section class="sub-panel"><h3>Create a lobby</h3><p>Start a new competition and invite your family or friends.</p><button id="create-lobby-btn">＋ Create Lobby</button></section>
+            <section class="sub-panel"><h3>Join a lobby</h3><p>Enter the six-character code from your friend.</p><input id="lobby-code-input" type="text" placeholder="Enter lobby code" maxlength="6" autocomplete="off"><button id="join-lobby-btn">Join Lobby</button></section>
+          </div>
+          <section class="sub-panel"><h3>Read the Quran</h3><label for="personal-surah-select">Choose a Surah or the full Quran</label><select id="personal-surah-select"><option value="">Loading Surahs...</option></select><label for="personal-start-ayah">Starting Ayah</label><input id="personal-start-ayah" type="number" min="1" value="1"><button id="start-personal-reading-btn">Start reading</button><section id="personal-reader" hidden><h3 id="personal-reader-title">Quran Reader</h3><div id="personal-reader-verses" class="quran-verses"></div></section></section>
         </section>
 
-        <section id="history-section" class="sub-panel" hidden>
-          <h3>🏆 Competition history</h3>
-          <p class="muted-note">Your completed competitions stay saved to your account.</p>
-          <div id="history-list"><p>Loading history…</p></div>
+        <section id="history-view" class="sub-panel" hidden><h2>Reading history</h2><p class="muted-note">Your saved sessions stay linked to your account.</p><div id="history-list"><p class="muted-note">Loading history...</p></div></section>
+        <section id="settings-view" class="sub-panel" hidden><h2>Settings</h2><label for="new-username">Username</label><input id="new-username" maxlength="24" placeholder="Choose a username"><button id="save-username-btn">Save username</button><p id="settings-status"></p></section>
+        <p id="status" role="status" aria-live="polite"></p>
+
+        <section id="lobby-section" class="sub-panel" hidden>
+          <h2>Your Lobby</h2><p>Share this code with your friends:</p><div id="lobby-code-display"></div><p id="lobby-status"></p><p id="lobby-owner"></p><h3>Players</h3><ul id="members-list"></ul>
+          <div id="owner-controls" class="sub-panel" hidden><h3>Competition settings</h3><label for="surah-select">Choose a Surah or full Quran</label><select id="surah-select"><option value="">Loading Surahs...</option></select><label for="start-ayah">Starting Ayah</label><input id="start-ayah" type="number" min="1" value="1"><button id="save-surah-btn">Save Quran Settings</button><button id="start-competition-btn">Start Competition</button></div>
+          <section id="quran-reader" hidden><hr><h2 id="reader-title">📖 Quran Reader</h2><div class="recitation-controls"><button id="start-mic-btn">🎙 Start microphone</button><button id="stop-mic-btn" class="secondary" disabled>Stop microphone</button><p id="mic-status">Microphone is off.</p></div><div class="quran-legend"><span>🟢 Recognised</span><span>🟡 Check again</span><span>⚪ Not checked</span></div><p id="quran-progress">0 words recognised</p><div id="quran-verses"></div><p class="muted-note">Speech recognition can make mistakes. Check the Quran text independently and only enable your microphone when you agree to browser speech processing.</p></section>
+          <button id="leave-lobby-btn" class="secondary">Leave Lobby</button>
         </section>
-
-        <div class="actions">
-          <button id="create-lobby-btn">＋ Create Lobby</button>
-        </div>
-
-        <div class="join-area">
-          <h3>Join a Lobby</h3>
-          <input id="lobby-code-input" type="text" placeholder="Enter lobby code"
-            maxlength="6" autocomplete="off">
-          <button id="join-lobby-btn">Join Lobby</button>
-        </div>
-
-        <p id="status"></p>
-        <button id="resume-lobby-btn" class="secondary" type="button" hidden>↻ Resume saved lobby</button>
-
-        <div id="lobby-section" hidden>
-          <hr>
-          <h2>Your Lobby</h2>
-          <p>Share this code with your friends:</p>
-          <div id="lobby-code-display"></div>
-          <p id="lobby-status"></p>
-          <p id="lobby-owner"></p>
-          <h3>Players</h3>
-          <ul id="members-list"></ul>
-
-          <div id="owner-controls" hidden>
-            <h3>Competition Settings</h3>
-            <label for="riwaya-select">Quran recitation (Riwaya):</label>
-            <select id="riwaya-select" name="riwaya" aria-describedby="riwaya-status">
-              <option value="hafs" selected>Hafs</option>
-              <option value="warsh">Warsh</option>
-            </select>
-            <p id="riwaya-status" class="selection-status" role="status" aria-live="polite">
-              Selected reading: Hafs
-            </p>
-
-            <label for="surah-select">Choose your challenge:</label>
-            <select id="surah-select">
-              <option value="">Loading Surahs...</option>
-            </select>
-
-            <label for="start-ayah">Starting Ayah (single surah):</label>
-            <input id="start-ayah" type="number" min="1" value="1">
-            <button id="save-surah-btn">Save Quran Settings</button>
-            <button id="start-competition-btn" type="button">Start Competition</button>
-          </div>
-
-          <div id="quran-reader" hidden>
-            <hr>
-            <h2 id="reader-title">📖 Quran Reader</h2>
-
-            <div id="full-quran-controls" class="full-quran-controls" hidden>
-              <label for="full-quran-surah-select">Ramadan challenge · choose the Surah you are reciting</label>
-              <select id="full-quran-surah-select"></select>
-              <p id="full-quran-progress" class="muted-note">Your completed Surahs are saved automatically.</p>
-            </div>
-
-            <div class="recitation-controls">
-              <button id="start-recitation-btn" type="button">
-                <span aria-hidden="true">🎙</span> Start reciting
-              </button>
-              <button id="stop-recitation-btn" class="secondary" type="button" disabled>
-                Finish &amp; submit
-              </button>
-              <p id="recitation-status" role="status" aria-live="polite">
-                Press the microphone once, then recite the surah.
-              </p>
-            </div>
-
-            <div class="quran-legend" aria-label="Reading colour guide">
-              <span class="legend-item"><i class="legend-dot correct"></i> Correct</span>
-              <span class="legend-item"><i class="legend-dot unsure"></i> Check</span>
-              <span class="legend-item"><i class="legend-dot incorrect"></i> Different</span>
-            </div>
-
-            <div id="quran-verses"></div>
-          </div>
-
-          <button id="leave-lobby-btn" class="secondary">Back to dashboard (save session)</button>
-        </div>
-
-        <div id="competition-section" hidden>
-          <hr>
-          <h2>☪ Competition Started!</h2>
-          <p id="competition-status">Get ready to read Quran!</p>
-        </div>
-
-        <button id="logout-btn" class="secondary">Log out</button>
-      </div><!-- /dashboard-content -->
+        <section id="competition-section" class="sub-panel" hidden><h2>☪ Competition Started!</h2><p id="competition-status">Get ready to read Quran!</p></section>
+      </section>
     </section>
   </main>
-
-  <footer>Quran Competition © 2026 · Read. Compete. Improve.</footer>
-
-  <section id="result-overlay" class="result-overlay" hidden role="alertdialog" aria-modal="true" aria-labelledby="result-title">
-    <div class="result-card">
-      <div id="result-icon" class="result-icon" aria-hidden="true">🏆</div>
-      <p id="result-eyebrow" class="result-eyebrow">COMPETITION RESULT</p>
-      <h2 id="result-title">We have a winner!</h2>
-      <p id="result-message"></p>
-      <button id="result-close-btn" type="button">Back to lobby</button>
-    </div>
-    <div class="result-confetti" aria-hidden="true"></div>
-  </section>
-
+  <footer>Quran Competition © 2026</footer>
   <script type="module" src="app.js"></script>
-</body>
-</html>
+</body></html>
