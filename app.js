@@ -6,6 +6,7 @@ import {
   GoogleAuthProvider,
   signInWithPopup,
   signInWithRedirect,
+  getRedirectResult,
   onAuthStateChanged,
   signOut
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
@@ -37,6 +38,7 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 const provider = new GoogleAuthProvider();
+provider.setCustomParameters({ prompt: "select_account" });
 
 // HTML ELEMENTS
 const loginSection = document.getElementById("login-section");
@@ -246,7 +248,8 @@ async function loadRiwayahDataset(riwayah = "hafs") {
   if (Array.isArray(dataset.ayah_starts)) {
     for (const surah of dataset.surahs) {
       if (!Number.isInteger(surah.first_ayah) || !Number.isInteger(surah.ayah_count)) continue;
-      const firstIndex = surah.first_ayah - 1;
+      // first_ayah is the zero-based index of the first verse in these files.
+      const firstIndex = surah.first_ayah;
       const lastIndex = firstIndex + surah.ayah_count - 1;
       if (!Number.isInteger(dataset.ayah_starts[firstIndex]) || !Number.isInteger(dataset.ayah_starts[lastIndex])) {
         throw new Error(`${RIWAYAH_NAMES[riwayah] || riwayah} Quran data has incomplete verse boundaries for ${surah.name_en}.`);
@@ -282,9 +285,7 @@ async function loadRiwayahDataset(riwayah = "hafs") {
 }
 
 function getAyahWords(dataset, surah, ayahNumber) {
-  // first_ayah is one-based (the opening verse is 1), while ayah_starts is
-  // zero-based. Convert once here to keep verse and word boundaries aligned.
-  const index = surah.first_ayah + ayahNumber - 2;
+  const index = surah.first_ayah + ayahNumber - 1;
   const ayah = dataset.ayahs?.[index];
   let from = dataset.ayah_starts?.[index];
   let to = dataset.ayah_starts?.[index + 1];
@@ -1474,6 +1475,12 @@ if (resultCloseBtn) resultCloseBtn.addEventListener("click", () => { resultOverl
 applyLanguage(currentLanguage);
 
 // AUTHENTICATION STATE
+// Resolve redirect sign-in explicitly so Firebase return errors are visible.
+getRedirectResult(auth).catch(error => {
+  console.error("Google sign-in redirect failed:", error);
+  if (errorMessage) errorMessage.textContent = `Google sign-in failed: ${error.message}`;
+});
+
 onAuthStateChanged(auth, async user => {
   currentUser = user;
 
