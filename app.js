@@ -4,7 +4,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebas
 import {
   getAuth,
   GoogleAuthProvider,
-  signInWithPopup,
   signInWithRedirect,
   getRedirectResult,
   onAuthStateChanged,
@@ -807,19 +806,17 @@ function openLobby(lobbyId) {
 // GOOGLE LOGIN
 loginBtn.addEventListener("click", async () => {
   errorMessage.textContent = "";
-
+  loginBtn.disabled = true;
+  loginBtn.textContent = currentLanguage === "nl" ? "Doorsturen naar Google…" : currentLanguage === "fr" ? "Redirection vers Google…" : currentLanguage === "ar" ? "جارٍ الانتقال إلى Google…" : "Redirecting to Google…";
   try {
-    await signInWithPopup(auth, provider);
+    // A full-page redirect avoids popup blockers and third-party popup storage
+    // issues. getRedirectResult below reports errors after returning to this page.
+    await signInWithRedirect(auth, provider);
   } catch (error) {
-    if (error.code === "auth/popup-blocked" || error.code === "auth/popup-closed-by-user" || error.code === "auth/cancelled-popup-request") {
-      try {
-        await signInWithRedirect(auth, provider);
-      } catch (redirectError) {
-        errorMessage.textContent = redirectError.message;
-      }
-    } else {
-      errorMessage.textContent = error.message;
-    }
+    console.error("Could not start Google sign-in:", error);
+    errorMessage.textContent = `Google sign-in failed: ${error.message}`;
+    loginBtn.disabled = false;
+    applyLanguage(currentLanguage);
   }
 });
 
