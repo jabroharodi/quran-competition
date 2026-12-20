@@ -4,8 +4,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebas
 import {
   getAuth,
   GoogleAuthProvider,
-  signInWithRedirect,
-  getRedirectResult,
+  signInWithPopup,
   onAuthStateChanged,
   signOut
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
@@ -37,7 +36,6 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 const provider = new GoogleAuthProvider();
-provider.setCustomParameters({ prompt: "select_account" });
 
 // HTML ELEMENTS
 const loginSection = document.getElementById("login-section");
@@ -240,20 +238,8 @@ async function loadRiwayahDataset(riwayah = "hafs") {
   if (!response.ok) throw new Error(`Could not load ${RIWAYAH_NAMES[riwayah] || riwayah} Quran data (HTTP ${response.status}).`);
 
   const dataset = await response.json();
-  if (!Array.isArray(dataset.words) || !Array.isArray(dataset.surahs) || (!Array.isArray(dataset.ayah_starts) && !Array.isArray(dataset.ayahs))) {
+  if (!Array.isArray(dataset.words) || !Array.isArray(dataset.ayah_starts) || !Array.isArray(dataset.surahs)) {
     throw new Error("The Quran dataset has an unexpected format.");
-  }
-  // Reject malformed or mismatched editions early instead of showing shifted text.
-  if (Array.isArray(dataset.ayah_starts)) {
-    for (const surah of dataset.surahs) {
-      if (!Number.isInteger(surah.first_ayah) || !Number.isInteger(surah.ayah_count)) continue;
-      // first_ayah is the zero-based index of the first verse in these files.
-      const firstIndex = surah.first_ayah;
-      const lastIndex = firstIndex + surah.ayah_count - 1;
-      if (!Number.isInteger(dataset.ayah_starts[firstIndex]) || !Number.isInteger(dataset.ayah_starts[lastIndex])) {
-        throw new Error(`${RIWAYAH_NAMES[riwayah] || riwayah} Quran data has incomplete verse boundaries for ${surah.name_en}.`);
-      }
-    }
   }
 
   // Load the exact font used by this printed riwayah, so its special Arabic glyphs display correctly.
@@ -285,19 +271,9 @@ async function loadRiwayahDataset(riwayah = "hafs") {
 
 function getAyahWords(dataset, surah, ayahNumber) {
   const index = surah.first_ayah + ayahNumber - 1;
-  const ayah = dataset.ayahs?.[index];
-  let from = dataset.ayah_starts?.[index];
-  let to = dataset.ayah_starts?.[index + 1];
-  // Some releases store explicit word ranges on each ayah and/or omit the
-  // trailing sentinel in ayah_starts. Prefer the explicit metadata when present.
-  if ((!Number.isInteger(from) || !Number.isInteger(to)) && ayah) {
-    from = ayah.first_word ?? ayah.word_start ?? ayah.start;
-    to = ayah.last_word_exclusive ?? ayah.word_end ?? ayah.end;
-    if (Number.isInteger(ayah.word_count) && Number.isInteger(from)) to = from + ayah.word_count;
-    if (Number.isInteger(to) && ayah.end_inclusive === true) to += 1;
-  }
-  if (Number.isInteger(from) && !Number.isInteger(to) && index === dataset.ayah_starts?.length - 1) to = dataset.words.length;
-  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to > dataset.words.length || to <= from) {
+  const from = dataset.ayah_starts[index];
+  const to = dataset.ayah_starts[index + 1];
+  if (!Number.isInteger(from) || !Number.isInteger(to) || to < from) {
     throw new Error(`Could not find ${surah.name_en} ${ayahNumber} in this riwayah.`);
   }
   return dataset.words.slice(from, to);
@@ -806,17 +782,11 @@ function openLobby(lobbyId) {
 // GOOGLE LOGIN
 loginBtn.addEventListener("click", async () => {
   errorMessage.textContent = "";
-  loginBtn.disabled = true;
-  loginBtn.textContent = currentLanguage === "nl" ? "Doorsturen naar Google…" : currentLanguage === "fr" ? "Redirection vers Google…" : currentLanguage === "ar" ? "جارٍ الانتقال إلى Google…" : "Redirecting to Google…";
+
   try {
-    // A full-page redirect avoids popup blockers and third-party popup storage
-    // issues. getRedirectResult below reports errors after returning to this page.
-    await signInWithRedirect(auth, provider);
+    await signInWithPopup(auth, provider);
   } catch (error) {
-    console.error("Could not start Google sign-in:", error);
-    errorMessage.textContent = `Google sign-in failed: ${error.message}`;
-    loginBtn.disabled = false;
-    applyLanguage(currentLanguage);
+    errorMessage.textContent = error.message;
   }
 });
 
@@ -1472,12 +1442,6 @@ if (resultCloseBtn) resultCloseBtn.addEventListener("click", () => { resultOverl
 applyLanguage(currentLanguage);
 
 // AUTHENTICATION STATE
-// Resolve redirect sign-in explicitly so Firebase return errors are visible.
-getRedirectResult(auth).catch(error => {
-  console.error("Google sign-in redirect failed:", error);
-  if (errorMessage) errorMessage.textContent = `Google sign-in failed: ${error.message}`;
-});
-
 onAuthStateChanged(auth, async user => {
   currentUser = user;
 
