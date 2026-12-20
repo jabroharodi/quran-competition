@@ -783,34 +783,65 @@ function openLobby(lobbyId) {
 
 
 // GOOGLE LOGIN
-loginBtn.addEventListener("click", async () => {
-  errorMessage.textContent = "";
+if (loginBtn) loginBtn.addEventListener("click", async () => {
+  if (errorMessage) errorMessage.textContent = "";
 
   loginBtn.disabled = true;
-  loginBtn.textContent = "Connecting to Google...";
+
+  const loginLabels = {
+    nl: "Verbinden met Google...",
+    en: "Connecting to Google...",
+    fr: "Connexion à Google...",
+    ar: "جارٍ الاتصال بـ Google..."
+  };
+
+  loginBtn.textContent =
+    loginLabels[currentLanguage] || loginLabels.en;
 
   try {
-    // Redirect authentication doesn't require a popup.
     await signInWithRedirect(auth, provider);
 
   } catch (error) {
     console.error("Google login error:", error);
 
-    if (error.code === "auth/unauthorized-domain") {
-      errorMessage.textContent =
-        "This website is not authorized for Google login.";
+    const messages = {
+      nl: {
+        domain: "Deze website is niet toegestaan voor Google-aanmelding.",
+        disabled: "Google-aanmelding is niet ingeschakeld in Firebase.",
+        generic: "Aanmelden met Google is mislukt. Probeer opnieuw."
+      },
+      en: {
+        domain: "This website is not authorized for Google login.",
+        disabled: "Google login is not enabled in Firebase.",
+        generic: "Google login failed. Please try again."
+      },
+      fr: {
+        domain: "Ce site n'est pas autorisé à utiliser la connexion Google.",
+        disabled: "La connexion Google n'est pas activée dans Firebase.",
+        generic: "Échec de la connexion Google. Réessayez."
+      },
+      ar: {
+        domain: "هذا الموقع غير مصرح له بتسجيل الدخول عبر Google.",
+        disabled: "تسجيل الدخول عبر Google غير مفعّل في Firebase.",
+        generic: "فشل تسجيل الدخول عبر Google. حاول مرة أخرى."
+      }
+    };
 
-    } else if (error.code === "auth/operation-not-allowed") {
-      errorMessage.textContent =
-        "Google login is not enabled in Firebase.";
+    const translated = messages[currentLanguage] || messages.en;
 
-    } else {
-      errorMessage.textContent =
-        "Google login failed. Please try again.";
-    }
+    const message =
+      error.code === "auth/unauthorized-domain"
+        ? translated.domain
+        : error.code === "auth/operation-not-allowed"
+          ? translated.disabled
+          : translated.generic;
+
+    if (errorMessage) errorMessage.textContent = message;
 
     loginBtn.disabled = false;
-    loginBtn.textContent = "Continue with Google";
+    loginBtn.textContent =
+      UI_TEXT[currentLanguage]?.["login-btn"] ||
+      "Continue with Google";
   }
 });
 
@@ -1485,7 +1516,7 @@ getRedirectResult(auth)
         "Google login failed: " + error.message;
     }
   });
-  
+
 onAuthStateChanged(auth, async user => {
   currentUser = user;
 
