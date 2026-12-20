@@ -26,3 +26,39 @@
 @keyframes confettiFall{to{transform:translate3d(var(--drift,0px),110vh,0) rotate(900deg);opacity:.85}}
 @keyframes resultPop{from{opacity:0;transform:translateY(18px) scale(.92)}to{opacity:1;transform:translateY(0) scale(1)}}
 @media(max-width:600px){.header-tools{left:12px;right:12px;width:calc(100% - 24px);justify-content:center}.header-tools select{flex:1;max-width:180px}.header-tools label{font-size:11px}}
+
+
+/* Refined dashboard navigation and Ramadan theme */
+.quick-nav{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.quick-nav button{min-height:48px;border-radius:13px;font-size:13px}
+.quick-nav button:focus-visible,button:focus-visible{outline:2px solid #d6f5ff;outline-offset:3px}
+#home-view>.sub-panel:first-child{background:linear-gradient(135deg,rgba(26,65,39,.8),rgba(8,18,12,.94))}
+#quran-view,#ramadan-view,#history-view,#settings-view{margin-top:20px}
+.ramadan-hero{padding:24px 18px;border-radius:18px;text-align:center;background:radial-gradient(circle at 50% 0%,rgba(87,180,255,.2),transparent 65%),linear-gradient(145deg,#102b48,#071323);border:1px solid rgba(104,185,255,.25)}
+.ramadan-kicker{font-size:11px;font-weight:800;letter-spacing:3px;color:#8bd2ff}
+.ramadan-hero h2{color:#d8f0ff!important;margin:12px 0}
+.ramadan-hero p{max-width:520px;margin:0 auto;color:#b8d5e9!important}
+.ramadan-stat{margin:18px 0;padding:19px;border:1px solid rgba(104,185,255,.2);border-radius:16px;background:rgba(7,22,39,.7);text-align:left}
+.ramadan-stat>span{display:block;color:#a8c9df;font-size:13px}
+.ramadan-stat strong{display:block;margin:7px 0 13px;color:#e3f5ff;font:700 25px 'Outfit',sans-serif}
+.progress-track{height:9px;overflow:hidden;border-radius:99px;background:rgba(148,190,218,.15)}
+.progress-track>span{display:block;height:100%;width:0;border-radius:inherit;background:linear-gradient(90deg,#2c8de0,#8bd2ff);transition:width .35s ease}
+.player-progress{padding:12px 14px;margin:9px 0;border:1px solid rgba(130,192,232,.16);border-radius:13px;background:rgba(5,20,34,.5);text-align:left}
+.player-progress>div:first-child{display:flex;justify-content:space-between;gap:12px;margin-bottom:9px;color:#d9efff;font-size:13px}
+.player-progress strong{font-weight:700}.player-progress span{color:#8fc9ef;white-space:nowrap}
+.lobby-progress-list{margin:12px 0}
+body.ramadan-mode{background:radial-gradient(ellipse at 12% 0%,rgba(37,130,211,.2),transparent 35rem),radial-gradient(ellipse at 90% 18%,rgba(36,86,151,.17),transparent 28rem),linear-gradient(145deg,#020812,#071a2c 55%,#020812);color:#eff8ff}
+body.ramadan-mode:before{background-image:linear-gradient(rgba(107,184,242,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(107,184,242,.07) 1px,transparent 1px)}
+body.ramadan-mode header h1{color:#a7dfff;text-shadow:0 0 24px rgba(89,177,242,.3)}
+body.ramadan-mode .panel,body.ramadan-mode .sub-panel{border-color:rgba(104,185,255,.2)}
+body.ramadan-mode .panel{background:linear-gradient(145deg,rgba(12,31,51,.97),rgba(5,15,28,.97))}
+body.ramadan-mode .panel:before{background:linear-gradient(90deg,transparent,rgba(135,207,255,.7),transparent)}
+body.ramadan-mode h2,body.ramadan-mode h3,body.ramadan-mode #quran-progress{color:#a9dfff}
+body.ramadan-mode button:not(.secondary){background:linear-gradient(110deg,#a9ddff,#4c9fe0);color:#061321;box-shadow:0 8px 26px rgba(75,158,220,.18)}
+body.ramadan-mode .secondary{background:#102941;border-color:rgba(120,192,239,.2);color:#d9efff}
+body.ramadan-mode input,body.ramadan-mode select,body.ramadan-mode #lobby-code-display{background:#07192a;border-color:rgba(120,192,239,.25);color:#eff8ff}
+body.ramadan-mode #quran-verses,body.ramadan-mode .quran-verses{background:linear-gradient(145deg,#071a2d,#04101d);border-color:rgba(120,192,239,.22)}
+body.ramadan-mode .quran-word.correct{color:#a8e8ff;background:rgba(75,158,220,.18)}
+html[dir="rtl"] .account-row,html[dir="rtl"] .player-progress>div:first-child{direction:rtl}
+html[dir="rtl"] .sub-panel,html[dir="rtl"] label{text-align:right}
+@media(max-width:600px){.quick-nav{grid-template-columns:repeat(2,minmax(0,1fr))}.player-progress>div:first-child{font-size:12px}}

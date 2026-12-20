@@ -83,6 +83,17 @@ const continueBtn = document.getElementById("continue-btn");
 const appHome = document.getElementById("app-home");
 const homeView = document.getElementById("home-view");
 const historyView = document.getElementById("history-view");
+const quranView = document.getElementById("quran-view");
+const ramadanView = document.getElementById("ramadan-view");
+const ramadanToggleBtn = document.getElementById("ramadan-toggle-btn");
+const ramadanProgressValue = document.getElementById("ramadan-progress-value");
+const ramadanProgressFill = document.getElementById("ramadan-progress-fill");
+const ramadanStatus = document.getElementById("ramadan-status");
+const lobbyProgressList = document.getElementById("lobby-progress-list");
+const ramadanTeamList = document.getElementById("ramadan-team-list");
+let ramadanMode = false;
+let ramadanWordProgress = 0;
+let progressSavePending = false;
 const settingsView = document.getElementById("settings-view");
 const historyList = document.getElementById("history-list");
 const newUsernameInput = document.getElementById("new-username");
@@ -643,6 +654,7 @@ function openLobby(lobbyId) {
       }
 
       const lobby = snapshot.data();
+      if (lobby.ramadanMode !== undefined) { ramadanMode = !!lobby.ramadanMode; renderRamadanProgress(); }
 
       if (surahSelect && lobby.quranSurahNumber !== undefined && lobby.quranSurahNumber !== null) {
         surahSelect.value = lobby.quranSurahNumber === 0 ? "full" : String(lobby.quranSurahNumber);
@@ -733,6 +745,21 @@ function openLobby(lobbyId) {
         }
 
         membersList.appendChild(li);
+        const progressRow = document.createElement("div");
+        progressRow.className = "player-progress";
+        const progressName = document.createElement("div");
+        progressName.innerHTML = `<strong></strong><span></span>`;
+        progressName.querySelector("strong").textContent = member.username || "Player";
+        const count = Number(member.progressWords || 0);
+        progressName.querySelector("span").textContent = `${count.toLocaleString()} words`;
+        const track = document.createElement("div");
+        track.className = "progress-track";
+        const fill = document.createElement("span");
+        fill.style.width = `${Math.min(100, count / 6236 * 100)}%`;
+        track.appendChild(fill);
+        progressRow.append(progressName, track);
+        lobbyProgressList?.appendChild(progressRow);
+        ramadanTeamList?.appendChild(progressRow.cloneNode(true));
       });
 
       lobbyStatus.textContent =
@@ -958,15 +985,59 @@ stopMicBtn.addEventListener("click", () => {
 // Dashboard navigation
 function showDashboardView(view) {
   homeView.hidden = view !== "home";
+  quranView.hidden = view !== "quran";
+  ramadanView.hidden = view !== "ramadan";
   historyView.hidden = view !== "history";
   settingsView.hidden = view !== "settings";
   if (view === "history") loadReadingHistory();
 }
 document.getElementById("show-home-btn").addEventListener("click", () => showDashboardView("home"));
+document.getElementById("show-quran-btn").addEventListener("click", () => showDashboardView("quran"));
+document.getElementById("show-ramadan-btn").addEventListener("click", () => { showDashboardView("ramadan"); renderRamadanProgress(); });
 document.getElementById("show-history-btn").addEventListener("click", () => showDashboardView("history"));
 document.getElementById("show-settings-btn").addEventListener("click", () => showDashboardView("settings"));
 document.getElementById("show-lobbies-btn").addEventListener("click", () => { showDashboardView("home"); document.getElementById("lobby-section").scrollIntoView({behavior:"smooth", block:"center"}); });
 continueBtn.addEventListener("click", () => { welcomeScreen.hidden = true; appHome.hidden = false; });
+
+function renderRamadanProgress() {
+  if (ramadanProgressValue) ramadanProgressValue.textContent = `${ramadanWordProgress.toLocaleString()} words`;
+  if (ramadanProgressFill) ramadanProgressFill.style.width = `${Math.min(100, ramadanWordProgress / 6236 * 100)}%`;
+  if (ramadanToggleBtn) ramadanToggleBtn.textContent = ramadanMode ? "☾ Ramadan mode is ON — turn off" : "🌙 Activate Ramadan mode";
+  document.body.classList.toggle("ramadan-mode", ramadanMode);
+}
+async function persistRamadanProgress() {
+  if (!currentUser || progressSavePending) return;
+  progressSavePending = true;
+  try {
+    await setDoc(doc(db, "users", currentUser.uid), {
+      ramadanProgress: ramadanWordProgress,
+      ramadanMode,
+      ramadanUpdatedAt: serverTimestamp()
+    }, { merge: true });
+    if (currentLobbyId) {
+      await setDoc(doc(db, "lobbies", currentLobbyId, "members", currentUser.uid), {
+        progressWords: ramadanWordProgress,
+        ramadanMode,
+        progressUpdatedAt: serverTimestamp()
+      }, { merge: true });
+    }
+  } catch (error) {
+    console.error("Ramadan progress save failed:", error);
+    if (ramadanStatus) ramadanStatus.textContent = "Save failed. Check your connection; your next update will retry.";
+  } finally { progressSavePending = false; }
+}
+ramadanToggleBtn?.addEventListener("click", async () => {
+  ramadanMode = !ramadanMode;
+  renderRamadanProgress();
+  if (currentLobbyId) {
+    try { await updateDoc(doc(db, "lobbies", currentLobbyId), { ramadanMode }); }
+    catch (error) { ramadanStatus.textContent = "Could not sync Ramadan theme: " + error.message; }
+  }
+  await persistRamadanProgress();
+  if (ramadanStatus) ramadanStatus.textContent = ramadanMode
+    ? "Ramadan mode is active. Everyone in your lobby will see the blue and midnight theme."
+    : "Ramadan mode is off.";
+});
 
 function loadReadingHistory() {
   if (!currentUser) return;
@@ -1157,6 +1228,14 @@ const UI_TEXT = {
     "continue-btn":"CONTINUE", "continue-reading-btn":"Continue reading", "create-lobby-btn":"＋ Create Lobby", "join-lobby-btn":"Join Lobby", "start-personal-reading-btn":"Start reading", "save-username-btn":"Save username", "save-riwayah-btn":"Save reading preference",
     "start-mic-btn":"🎙 Start microphone", "stop-mic-btn":"Stop microphone", "save-surah-btn":"Save Quran settings", "start-competition-btn":"Start competition", "leave-lobby-btn":"Leave Lobby", "result-close-btn":"Continue", "header-tagline":"Read Quran. Compete. Improve together.", "welcome-title":"Welcome to Quran Competition", "welcome-description":"Read the Quran, save your progress and compete with family and friends.", "continue-heading":"Continue reading", "continue-description":"Pick up where you last stopped.", "create-lobby-heading":"Create a lobby", "create-lobby-description":"Start a new competition and invite your family or friends.", "join-lobby-heading":"Join a lobby", "join-lobby-description":"Enter the six-character code from your friend.", "read-quran-heading":"Read the Quran", "personal-surah-label":"Choose a Surah or the full Quran", "personal-riwayah-label":"Choose your Riwayah", "personal-riwayah-note":"Ayah numbering can differ between riwayat. Your selection is saved with each reading session.", "personal-start-label":"Starting Ayah", "history-heading":"Reading history", "history-description":"Your saved sessions stay linked to your account.", "settings-heading":"Settings", "username-label":"Username", "reading-preferences-heading":"Reading preferences", "default-riwayah-label":"Default Riwayah", "lobby-heading":"Your Lobby", "share-code-text":"Share this code with your friends:", "players-heading":"Players", "competition-settings-heading":"Competition settings", "lobby-surah-label":"Choose a Surah or the full Quran", "lobby-riwayah-label":"Competition Riwayah", "lobby-riwayah-note":"All players in this lobby will read the same riwayah.", "lobby-start-label":"Starting Ayah", "legend-correct":"🟢 Recognised correctly", "legend-wrong":"🔴 Check pronunciation", "legend-unchecked":"⚪ Not checked yet", "competition-started-heading":"☪ Competition Started!"
   },
+  ar: {
+    "login-heading":"مرحباً!", "login-description":"سجّل الدخول لبدء رحلتك مع القرآن وأصدقائك.",
+    "login-btn":"المتابعة باستخدام Google", "show-home-btn":"الرئيسية", "show-quran-btn":"القرآن", "show-ramadan-btn":"🌙 رمضان", "show-history-btn":"السجل", "show-settings-btn":"الإعدادات", "show-lobbies-btn":"المسابقات", "logout-btn":"تسجيل الخروج",
+    "continue-btn":"متابعة", "continue-reading-btn":"متابعة القراءة", "create-lobby-btn":"＋ إنشاء مجموعة", "join-lobby-btn":"الانضمام", "start-personal-reading-btn":"ابدأ القراءة", "save-username-btn":"حفظ الاسم", "save-riwayah-btn":"حفظ تفضيل القراءة",
+    "start-mic-btn":"🎙 تشغيل الميكروفون", "stop-mic-btn":"إيقاف الميكروفون", "save-surah-btn":"حفظ إعدادات القرآن", "start-competition-btn":"بدء المسابقة", "leave-lobby-btn":"مغادرة المجموعة", "result-close-btn":"متابعة",
+    "header-tagline":"اقرأ القرآن. تنافس. وتقدّم معاً.", "welcome-title":"مرحباً بك في مسابقة القرآن", "welcome-description":"اقرأ القرآن واحفظ تقدمك وتنافس مع العائلة والأصدقاء.",
+    "continue-heading":"متابعة القراءة", "continue-description":"تابع من حيث توقفت.", "create-lobby-heading":"إنشاء مجموعة", "create-lobby-description":"ابدأ مسابقة وادعُ العائلة أو الأصدقاء.", "join-lobby-heading":"الانضمام إلى مجموعة", "join-lobby-description":"أدخل الرمز المكوّن من ستة أحرف.", "read-quran-heading":"اقرأ القرآن", "personal-surah-label":"اختر سورة أو القرآن كاملاً", "personal-riwayah-label":"اختر الرواية", "personal-start-label":"آية البداية", "history-heading":"سجل القراءة", "history-description":"جلساتك المحفوظة مرتبطة بحسابك.", "settings-heading":"الإعدادات", "username-label":"اسم المستخدم", "reading-preferences-heading":"تفضيلات القراءة", "default-riwayah-label":"الرواية الافتراضية", "lobby-heading":"مجموعتك", "share-code-text":"شارك هذا الرمز مع أصدقائك:", "players-heading":"اللاعبون", "competition-settings-heading":"إعدادات المسابقة", "lobby-surah-label":"اختر سورة أو القرآن كاملاً", "lobby-riwayah-label":"رواية المسابقة", "lobby-start-label":"آية البداية", "legend-correct":"🟢 تم التعرف", "legend-wrong":"🔴 تحقق من النطق", "legend-unchecked":"⚪ لم يتم التحقق", "competition-started-heading":"☪ بدأت المسابقة!"
+  },
   fr: {
     "login-heading":"Bienvenue !", "login-description":"Connectez-vous pour commencer votre parcours du Coran avec vos amis.",
     "login-btn":"Continuer avec Google", "show-home-btn":"Accueil", "show-history-btn":"Historique", "show-settings-btn":"Paramètres", "show-lobbies-btn":"Compétitions", "logout-btn":"Déconnexion",
@@ -1168,6 +1247,7 @@ function applyLanguage(language) {
   currentLanguage = UI_TEXT[language] ? language : "nl";
   localStorage.setItem("quran-language", currentLanguage);
   document.documentElement.lang = currentLanguage;
+  document.documentElement.dir = currentLanguage === "ar" ? "rtl" : "ltr";
   if (languageSelect) languageSelect.value = currentLanguage;
   const dictionary = UI_TEXT[currentLanguage];
   for (const [key, value] of Object.entries(dictionary)) {
@@ -1207,6 +1287,9 @@ onAuthStateChanged(auth, async user => {
         ? (existingProfile.data().username || user.displayName || "Player")
         : (user.displayName || "Player");
       preferredRiwayah = existingProfile.exists() ? (existingProfile.data().preferredRiwayah || "hafs") : "hafs";
+      ramadanMode = !!(existingProfile.data()?.ramadanMode);
+      ramadanWordProgress = Number(existingProfile.data()?.ramadanProgress || 0);
+      renderRamadanProgress();
       if (!RIWAYAH_NAMES[preferredRiwayah]) preferredRiwayah = "hafs";
       if (settingsRiwayahSelect) settingsRiwayahSelect.value = preferredRiwayah;
       if (personalRiwayahSelect) personalRiwayahSelect.value = preferredRiwayah;
