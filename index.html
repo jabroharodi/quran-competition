@@ -41,17 +41,12 @@
           <h2 id="quran-tab-heading">The Quran</h2>
           <section class="sub-panel"><h3 id="read-quran-heading">Read the Quran</h3><label id="personal-surah-label" for="personal-surah-select">Choose a Surah or the full Quran</label><select id="personal-surah-select"><option value="">Loading Surahs...</option></select><label id="personal-riwayah-label" for="personal-riwayah-select">Choose your Riwayah</label><select id="personal-riwayah-select"><option value="hafs">Hafs — حفص</option><option value="warsh">Warsh — ورش</option><option value="qalun">Qalun — قالون</option><option value="shubah">Shubah — شعبة</option><option value="duri">Duri — الدوري</option><option value="susi">Susi — السوسي</option><option value="bazzi">Bazzi — البزي</option></select><p id="personal-riwayah-note" class="muted-note riwayah-note">Ayah numbering can differ between riwayat. Your selected riwayah is saved with each reading session.</p><label id="personal-start-label" for="personal-start-ayah">Starting Ayah</label><input id="personal-start-ayah" type="number" min="1" value="1"><button id="start-personal-reading-btn">Start reading</button><section id="personal-reader" hidden><h3 id="personal-reader-title">Quran Reader</h3><div id="personal-reader-verses" class="quran-verses"></div></section></section>
         </section>
-        <section id="ramadan-view" class="ramadan-only-view" hidden>
-          <div class="ramadan-menu-head">
-            <button id="ramadan-exit-btn" class="secondary ramadan-back">← Back</button>
-            <div><span class="ramadan-kicker">☾ RAMADAN JOURNEY</span><h2 id="ramadan-heading">Ramadan Quran Tracker</h2><p id="ramadan-description">Mark each Surah when you have completed reading it. Your progress is saved to your account.</p></div>
-          </div>
-          <div class="ramadan-menu-actions">
-            <button id="ramadan-race-btn">🌙 Start a full Quran Ramadan race</button>
-            <span id="ramadan-status" class="muted-note" role="status">Your progress is saved to your account.</span>
-          </div>
-          <div class="ramadan-summary"><strong id="ramadan-completed-count">0 / 114 Surahs completed</strong><div class="progress-track"><span id="ramadan-progress-fill"></span></div></div>
-          <div id="ramadan-surah-list" class="ramadan-surah-list" aria-label="Surah completion checklist"></div>
+        <section id="ramadan-view" class="sub-panel" hidden>
+          <div class="ramadan-hero"><span class="ramadan-kicker">☾ RAMADAN JOURNEY</span><h2 id="ramadan-heading">Ramadan Reading</h2><p id="ramadan-description">Keep your Quran progress saved and share a reading journey with friends.</p></div>
+          <div class="ramadan-stat"><span id="ramadan-progress-label">Your saved progress</span><strong id="ramadan-progress-value">0 words</strong><div class="progress-track"><span id="ramadan-progress-fill"></span></div></div>
+          <button id="ramadan-toggle-btn">🌙 Activate Ramadan mode</button>
+          <p id="ramadan-status" class="muted-note">Your progress is saved to your account.</p>
+          <div class="sub-panel"><h3 id="ramadan-team-heading">Group progress</h3><p id="ramadan-team-description">Join or create a lobby to see everyone's reading progress.</p><div id="ramadan-team-list"></div></div>
         </section>
         <section id="history-view" class="sub-panel" hidden><h2 id="history-heading">Reading history</h2><p id="history-description" class="muted-note">Your saved sessions stay linked to your account.</p><div id="history-list"><p class="muted-note">Loading history...</p></div></section>
         <section id="settings-view" class="sub-panel" hidden><h2 id="settings-heading">Settings</h2><label id="username-label" for="new-username">Username</label><input id="new-username" maxlength="24" placeholder="Choose a username"><button id="save-username-btn">Save username</button><hr><h3 id="reading-preferences-heading">Reading preferences</h3><label id="default-riwayah-label" for="settings-riwayah-select">Default Riwayah</label><select id="settings-riwayah-select"><option value="hafs">Hafs — حفص</option><option value="warsh">Warsh — ورش</option><option value="qalun">Qalun — قالون</option><option value="shubah">Shubah — شعبة</option><option value="duri">Duri — الدوري</option><option value="susi">Susi — السوسي</option><option value="bazzi">Bazzi — البزي</option></select><button id="save-riwayah-btn" class="secondary">Save reading preference</button><p id="settings-status"></p></section>
