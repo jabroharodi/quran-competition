@@ -5,6 +5,7 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
   onAuthStateChanged,
   signOut
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
@@ -238,8 +239,19 @@ async function loadRiwayahDataset(riwayah = "hafs") {
   if (!response.ok) throw new Error(`Could not load ${RIWAYAH_NAMES[riwayah] || riwayah} Quran data (HTTP ${response.status}).`);
 
   const dataset = await response.json();
-  if (!Array.isArray(dataset.words) || !Array.isArray(dataset.ayah_starts) || !Array.isArray(dataset.surahs)) {
+  if (!Array.isArray(dataset.words) || !Array.isArray(dataset.surahs) || (!Array.isArray(dataset.ayah_starts) && !Array.isArray(dataset.ayahs))) {
     throw new Error("The Quran dataset has an unexpected format.");
+  }
+  // Reject malformed or mismatched editions early instead of showing shifted text.
+  if (Array.isArray(dataset.ayah_starts)) {
+    for (const surah of dataset.surahs) {
+      if (!Number.isInteger(surah.first_ayah) || !Number.isInteger(surah.ayah_count)) continue;
+      const firstIndex = surah.first_ayah - 1;
+      const lastIndex = firstIndex + surah.ayah_count - 1;
+      if (!Number.isInteger(dataset.ayah_starts[firstIndex]) || !Number.isInteger(dataset.ayah_starts[lastIndex])) {
+        throw new Error(`${RIWAYAH_NAMES[riwayah] || riwayah} Quran data has incomplete verse boundaries for ${surah.name_en}.`);
+      }
+    }
   }
 
   // Load the exact font used by this printed riwayah, so its special Arabic glyphs display correctly.
@@ -270,10 +282,22 @@ async function loadRiwayahDataset(riwayah = "hafs") {
 }
 
 function getAyahWords(dataset, surah, ayahNumber) {
-  const index = surah.first_ayah + ayahNumber - 1;
-  const from = dataset.ayah_starts[index];
-  const to = dataset.ayah_starts[index + 1];
-  if (!Number.isInteger(from) || !Number.isInteger(to) || to < from) {
+  // first_ayah is one-based (the opening verse is 1), while ayah_starts is
+  // zero-based. Convert once here to keep verse and word boundaries aligned.
+  const index = surah.first_ayah + ayahNumber - 2;
+  const ayah = dataset.ayahs?.[index];
+  let from = dataset.ayah_starts?.[index];
+  let to = dataset.ayah_starts?.[index + 1];
+  // Some releases store explicit word ranges on each ayah and/or omit the
+  // trailing sentinel in ayah_starts. Prefer the explicit metadata when present.
+  if ((!Number.isInteger(from) || !Number.isInteger(to)) && ayah) {
+    from = ayah.first_word ?? ayah.word_start ?? ayah.start;
+    to = ayah.last_word_exclusive ?? ayah.word_end ?? ayah.end;
+    if (Number.isInteger(ayah.word_count) && Number.isInteger(from)) to = from + ayah.word_count;
+    if (Number.isInteger(to) && ayah.end_inclusive === true) to += 1;
+  }
+  if (Number.isInteger(from) && !Number.isInteger(to) && index === dataset.ayah_starts?.length - 1) to = dataset.words.length;
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to > dataset.words.length || to <= from) {
     throw new Error(`Could not find ${surah.name_en} ${ayahNumber} in this riwayah.`);
   }
   return dataset.words.slice(from, to);
@@ -786,7 +810,15 @@ loginBtn.addEventListener("click", async () => {
   try {
     await signInWithPopup(auth, provider);
   } catch (error) {
-    errorMessage.textContent = error.message;
+    if (error.code === "auth/popup-blocked" || error.code === "auth/popup-closed-by-user" || error.code === "auth/cancelled-popup-request") {
+      try {
+        await signInWithRedirect(auth, provider);
+      } catch (redirectError) {
+        errorMessage.textContent = redirectError.message;
+      }
+    } else {
+      errorMessage.textContent = error.message;
+    }
   }
 });
 
