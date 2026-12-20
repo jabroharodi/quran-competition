@@ -140,6 +140,10 @@ let activeAyahWords = [];
 let recognisedWordCount = 0;
 let speechRecognition = null;
 let microphoneIsOn = false;
+let speechRestartTimer = null;
+let speechSessionId = 0;
+let progressSaveTimer = null;
+let activeProgressKey = null;
 let interimWordIndexes = [];
 
 let unsubscribeMembers = null;
@@ -374,53 +378,47 @@ function playSlapEffect() {
 }
 
 function markRecognisedWords(transcript, isFinal) {
+  // Interim hypotheses are unstable; score only finalized browser results.
+  if (!isFinal) return;
   const spokenWords = transcript.split(/\s+/).map(normalizeArabicWord).filter(Boolean);
   if (!spokenWords.length) return;
-  clearInterimHighlights();
   let cursor = activeAyahWords.findIndex(word => word.status !== "correct");
   if (cursor < 0) return;
 
   for (const spoken of spokenWords) {
-    if (!spoken) continue;
     let matchIndex = -1;
-    const maxSearch = Math.min(activeAyahWords.length, cursor + 4);
+    const maxSearch = Math.min(activeAyahWords.length, cursor + 5);
     for (let i = cursor; i < maxSearch; i++) {
       if (activeAyahWords[i].normalised === spoken && activeAyahWords[i].status !== "correct") {
         matchIndex = i;
         break;
       }
     }
-
     if (matchIndex >= 0) {
-      if (isFinal) {
-        if (matchIndex > cursor) playSlapEffect();
-        for (let i = cursor; i < matchIndex; i++) {
-          if (activeAyahWords[i].status === "waiting") {
-            activeAyahWords[i].status = "incorrect";
-            activeAyahWords[i].element.className = "quran-word incorrect";
-          }
+      if (matchIndex > cursor) playSlapEffect();
+      for (let i = cursor; i < matchIndex; i++) {
+        if (activeAyahWords[i].status === "waiting") {
+          activeAyahWords[i].status = "incorrect";
+          activeAyahWords[i].element.className = "quran-word incorrect";
         }
-        activeAyahWords[matchIndex].status = "correct";
-        activeAyahWords[matchIndex].element.className = "quran-word correct";
-        recognisedWordCount++;
-        cursor = matchIndex + 1;
-      } else {
-        activeAyahWords[matchIndex].element.className = "quran-word unsure";
-        activeAyahWords[matchIndex].status = "unsure";
-        interimWordIndexes.push(matchIndex);
-        cursor = matchIndex + 1;
       }
-    } else if (isFinal) {
+      activeAyahWords[matchIndex].status = "correct";
+      activeAyahWords[matchIndex].element.className = "quran-word correct";
+      cursor = matchIndex + 1;
+    } else {
       const expected = activeAyahWords[cursor];
-      if (expected && expected.status !== "correct") {
+      if (expected && expected.status === "waiting") {
         expected.status = "incorrect";
         expected.element.className = "quran-word incorrect";
         playSlapEffect();
+        cursor++;
       }
     }
   }
+  recognisedWordCount = activeAyahWords.filter(word => word.status === "correct").length;
   updateWordProgress();
-  if (isFinal && recognisedWordCount >= activeAyahWords.length && activeAyahWords.length) {
+  saveWordProgress();
+  if (recognisedWordCount >= activeAyahWords.length && activeAyahWords.length) {
     completeCompetitionReading().catch(error => console.error("Could not submit completion:", error));
   }
 }
@@ -480,6 +478,67 @@ async function completeCompetitionReading() {
   }
 }
 
+
+function makeProgressKey(surahNumber, startingAyah, riwayah) {
+  return `${surahNumber}:${startingAyah}:${riwayah}`;
+}
+
+function applySavedWordProgress(saved) {
+  if (!saved || !Array.isArray(saved.statuses)) return;
+  saved.statuses.forEach((status, index) => {
+    const word = activeAyahWords[index];
+    if (!word) return;
+    if (status === "correct" || status === "incorrect") {
+      word.status = status;
+      word.element.className = `quran-word ${status}`;
+    }
+  });
+  recognisedWordCount = activeAyahWords.filter(word => word.status === "correct").length;
+  updateWordProgress();
+}
+
+function saveWordProgress() {
+  if (!activeProgressKey || !activeAyahWords.length) return;
+  const payload = {
+    statuses: activeAyahWords.map(word => word.status === "correct" ? "correct" : word.status === "incorrect" ? "incorrect" : "waiting"),
+    updatedAt: Date.now()
+  };
+  const localKey = `quran-progress:${currentUser?.uid || "guest"}:${activeProgressKey}`;
+  try { localStorage.setItem(localKey, JSON.stringify(payload)); }
+  catch (error) { console.warn("Could not save local Quran progress:", error); }
+  clearTimeout(progressSaveTimer);
+  progressSaveTimer = setTimeout(async () => {
+    if (!currentUser) return;
+    try {
+      await setDoc(doc(db, "users", currentUser.uid, "quranProgress", activeProgressKey.replace(/[^a-zA-Z0-9_-]/g, "_")), payload, { merge: true });
+    } catch (error) {
+      console.warn("Could not sync Quran progress to cloud; local progress is retained:", error);
+    }
+  }, 900);
+}
+
+async function restoreWordProgress() {
+  if (!activeProgressKey) return;
+  const localKey = `quran-progress:${currentUser?.uid || "guest"}:${activeProgressKey}`;
+  try {
+    const raw = localStorage.getItem(localKey);
+    if (raw) applySavedWordProgress(JSON.parse(raw));
+  } catch (error) { console.warn("Could not restore local Quran progress:", error); }
+  if (!currentUser) return;
+  try {
+    const snapshot = await getDoc(doc(db, "users", currentUser.uid, "quranProgress", activeProgressKey.replace(/[^a-zA-Z0-9_-]/g, "_")));
+    if (snapshot.exists()) {
+      const cloud = snapshot.data();
+      const raw = localStorage.getItem(localKey);
+      const local = raw ? JSON.parse(raw) : null;
+      if (!local || Number(cloud.updatedAt || 0) > Number(local.updatedAt || 0)) {
+        applySavedWordProgress(cloud);
+        try { localStorage.setItem(localKey, JSON.stringify(cloud)); } catch (_) {}
+      }
+    }
+  } catch (error) { console.warn("Could not restore cloud Quran progress:", error); }
+}
+
 async function loadQuranReader(surahNumber, startingAyah, riwayah = "hafs") {
   const key = `${surahNumber}:${startingAyah}:${riwayah}`;
   quranReader.hidden = false;
@@ -490,6 +549,7 @@ async function loadQuranReader(surahNumber, startingAyah, riwayah = "hafs") {
   stopMicrophone();
   activeAyahWords = [];
   recognisedWordCount = 0;
+  activeProgressKey = makeProgressKey(surahNumber, startingAyah, riwayah);
   updateWordProgress();
 
   try {
@@ -516,6 +576,7 @@ async function loadQuranReader(surahNumber, startingAyah, riwayah = "hafs") {
       }
     }
     updateWordProgress();
+    await restoreWordProgress();
   } catch (error) {
     loadedReaderKey = null;
     console.error("Could not load Quran reader:", error);
@@ -526,6 +587,8 @@ async function loadQuranReader(surahNumber, startingAyah, riwayah = "hafs") {
 
 function stopMicrophone() {
   microphoneIsOn = false;
+  speechSessionId++;
+  if (speechRestartTimer) { clearTimeout(speechRestartTimer); speechRestartTimer = null; }
   if (speechRecognition) {
     try { speechRecognition.stop(); } catch (_) {}
   }
@@ -543,50 +606,60 @@ function startMicrophone() {
     micStatus.textContent = "Wait until the Quran text has loaded.";
     return;
   }
+  if (microphoneIsOn) return;
+  if (speechRestartTimer) { clearTimeout(speechRestartTimer); speechRestartTimer = null; }
+  if (speechRecognition) { try { speechRecognition.abort(); } catch (_) {} }
 
-  if (speechRecognition) {
-    try { speechRecognition.abort(); } catch (_) {}
-  }
-  speechRecognition = new SpeechRecognition();
-  speechRecognition.lang = "ar-SA";
-  speechRecognition.continuous = true;
-  speechRecognition.interimResults = true;
-  speechRecognition.maxAlternatives = 1;
+  const sessionId = ++speechSessionId;
+  const recognition = new SpeechRecognition();
+  speechRecognition = recognition;
+  recognition.lang = "ar-SA";
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  recognition.maxAlternatives = 3;
   microphoneIsOn = true;
   startMicBtn.disabled = true;
   stopMicBtn.disabled = false;
   micStatus.textContent = "Listening… Read the Arabic text clearly.";
 
-  speechRecognition.onresult = event => {
+  recognition.onresult = event => {
+    if (!microphoneIsOn || sessionId !== speechSessionId) return;
     let finalText = "";
-    let interimText = "";
     for (let i = event.resultIndex; i < event.results.length; i++) {
       const result = event.results[i];
-      if (result.isFinal) finalText += " " + result[0].transcript;
-      else interimText += " " + result[0].transcript;
+      if (result.isFinal) finalText += " " + (result[0]?.transcript || "");
     }
     if (finalText.trim()) markRecognisedWords(finalText, true);
-    if (interimText.trim()) markRecognisedWords(interimText, false);
   };
-  speechRecognition.onerror = event => {
+  recognition.onerror = event => {
+    if (sessionId !== speechSessionId) return;
     if (event.error === "not-allowed" || event.error === "service-not-allowed") {
       micStatus.textContent = "Microphone permission was blocked. Allow microphone access in your browser settings.";
       stopMicrophone();
     } else if (event.error === "no-speech") {
-      micStatus.textContent = "No speech detected yet. Keep reading or try again.";
-    } else {
-      micStatus.textContent = `Speech recognition issue: ${event.error}. You can try starting again.`;
+      micStatus.textContent = "Still listening… speak clearly into your microphone.";
+    } else if (event.error === "audio-capture") {
+      micStatus.textContent = "Microphone unavailable. Check that it is connected and permitted.";
+      stopMicrophone();
+    } else if (event.error !== "aborted") {
+      micStatus.textContent = `Speech recognition issue: ${event.error}. Press Start microphone to retry.`;
     }
   };
-  speechRecognition.onend = () => {
-    if (microphoneIsOn) {
-      try { speechRecognition.start(); }
-      catch (_) { micStatus.textContent = "Recognition stopped. Press Start microphone to try again."; stopMicrophone(); }
-    }
+  recognition.onend = () => {
+    if (!microphoneIsOn || sessionId !== speechSessionId) return;
+    speechRestartTimer = setTimeout(() => {
+      speechRestartTimer = null;
+      if (!microphoneIsOn || sessionId !== speechSessionId) return;
+      try { recognition.start(); }
+      catch (error) {
+        console.warn("Speech recognition restart failed:", error);
+        micStatus.textContent = "Listening paused. Press Start microphone to reconnect.";
+        stopMicrophone();
+      }
+    }, 350);
   };
-  try {
-    speechRecognition.start();
-  } catch (error) {
+  try { recognition.start(); }
+  catch (error) {
     micStatus.textContent = "Could not start speech recognition: " + error.message;
     stopMicrophone();
   }
