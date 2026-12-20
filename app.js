@@ -5,6 +5,8 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   onAuthStateChanged,
   signOut
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
@@ -779,14 +781,36 @@ function openLobby(lobbyId) {
   );
 }
 
+
 // GOOGLE LOGIN
 loginBtn.addEventListener("click", async () => {
   errorMessage.textContent = "";
 
+  loginBtn.disabled = true;
+  loginBtn.textContent = "Connecting to Google...";
+
   try {
-    await signInWithPopup(auth, provider);
+    // Redirect authentication doesn't require a popup.
+    await signInWithRedirect(auth, provider);
+
   } catch (error) {
-    errorMessage.textContent = error.message;
+    console.error("Google login error:", error);
+
+    if (error.code === "auth/unauthorized-domain") {
+      errorMessage.textContent =
+        "This website is not authorized for Google login.";
+
+    } else if (error.code === "auth/operation-not-allowed") {
+      errorMessage.textContent =
+        "Google login is not enabled in Firebase.";
+
+    } else {
+      errorMessage.textContent =
+        "Google login failed. Please try again.";
+    }
+
+    loginBtn.disabled = false;
+    loginBtn.textContent = "Continue with Google";
   }
 });
 
@@ -1442,6 +1466,26 @@ if (resultCloseBtn) resultCloseBtn.addEventListener("click", () => { resultOverl
 applyLanguage(currentLanguage);
 
 // AUTHENTICATION STATE
+
+// GOOGLE REDIRECT RESULT
+getRedirectResult(auth)
+  .then(result => {
+    if (result) {
+      console.log(
+        "Google login successful:",
+        result.user.email
+      );
+    }
+  })
+  .catch(error => {
+    console.error("Google redirect error:", error);
+
+    if (errorMessage) {
+      errorMessage.textContent =
+        "Google login failed: " + error.message;
+    }
+  });
+  
 onAuthStateChanged(auth, async user => {
   currentUser = user;
 
