@@ -91,6 +91,12 @@ const ramadanProgressFill = document.getElementById("ramadan-progress-fill");
 const ramadanStatus = document.getElementById("ramadan-status");
 const lobbyProgressList = document.getElementById("lobby-progress-list");
 const ramadanTeamList = document.getElementById("ramadan-team-list");
+const ramadanSurahList = document.getElementById("ramadan-surah-list");
+const ramadanCompletedCount = document.getElementById("ramadan-completed-count");
+const ramadanRaceBtn = document.getElementById("ramadan-race-btn");
+const ramadanExitBtn = document.getElementById("ramadan-exit-btn");
+let ramadanCompletedSurahs = new Set();
+let ramadanChecklistUnsubscribe = null;
 let ramadanMode = false;
 let ramadanWordProgress = 0;
 let progressSavePending = false;
@@ -181,6 +187,7 @@ async function loadSurahs() {
 
     fillSelect(surahSelect);
     fillSelect(personalSurahSelect);
+    renderRamadanChecklist();
     console.info(`Loaded ${dataset.surahs.length} Surahs from the Quran text dataset.`);
   } catch (error) {
     console.error("Could not load Surah list:", error);
@@ -751,7 +758,8 @@ function openLobby(lobbyId) {
         progressName.innerHTML = `<strong></strong><span></span>`;
         progressName.querySelector("strong").textContent = member.username || "Player";
         const count = Number(member.progressWords || 0);
-        progressName.querySelector("span").textContent = `${count.toLocaleString()} words`;
+        const completed = Number(member.ramadanCompletedCount || 0);
+         progressName.querySelector("span").textContent = completed ? `${completed}/114 Surahs · ${count.toLocaleString()} words` : `${count.toLocaleString()} words`;
         const track = document.createElement("div");
         track.className = "progress-track";
         const fill = document.createElement("span");
@@ -879,10 +887,14 @@ joinLobbyBtn.addEventListener("click", async () => {
       {
         username: profileUsername || currentUser.displayName || "Player",
         photoURL: currentUser.photoURL || "",
-        joinedAt: serverTimestamp()
+        joinedAt: serverTimestamp(),
+        ramadanMode: !!lobby.ramadanMode,
+        ramadanCompletedSurahs: [...ramadanCompletedSurahs],
+        ramadanCompletedCount: ramadanCompletedSurahs.size
       }
     );
 
+    if (lobby.ramadanMode) { ramadanMode = true; document.body.classList.add("ramadan-mode"); }
     lobbyInput.value = "";
 
     status.textContent = "Successfully joined!";
@@ -931,6 +943,8 @@ startCompetitionBtn.addEventListener("click", async () => {
 
   try {
     const settings = await getSelectedQuranSettings();
+    // Full Quran is a supported race target (surah number 0 means all 114 Surahs).
+    if (settings.quranSurahNumber === 0 && settings.startingAyah !== 1) throw new Error("A full Quran race must start at Ayah 1.");
     await updateDoc(doc(db, "lobbies", currentLobbyId), {
       ...settings,
       status: "started",
@@ -982,8 +996,106 @@ stopMicBtn.addEventListener("click", () => {
   micStatus.textContent = "Microphone stopped.";
 });
 
+
+// RAMADAN CHECKLIST — one saved completion flag per Surah in the user's account.
+function renderRamadanChecklist() {
+  if (!ramadanSurahList || !personalSurahs.size) return;
+  ramadanSurahList.replaceChildren();
+  const names = [...personalSurahs.values()].sort((a,b) => a.number-b.number);
+  names.forEach(surah => {
+    const done = ramadanCompletedSurahs.has(surah.number);
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = `ramadan-surah-item${done ? " is-complete" : ""}`;
+    item.setAttribute("aria-pressed", String(done));
+    const number = document.createElement("span");
+    number.className = "ramadan-surah-number";
+    number.textContent = String(surah.number);
+    const namesBox = document.createElement("span");
+    namesBox.className = "ramadan-surah-names";
+    const latin = document.createElement("strong");
+    latin.textContent = surah.name_en;
+    const arabic = document.createElement("span");
+    arabic.lang = "ar"; arabic.dir = "rtl"; arabic.textContent = surah.name_ar;
+    namesBox.append(latin, arabic);
+    const check = document.createElement("span");
+    check.className = "ramadan-check";
+    check.textContent = done ? "✓" : "";
+    item.append(number, namesBox, check);
+    item.addEventListener("click", () => toggleRamadanSurah(surah.number));
+    ramadanSurahList.appendChild(item);
+  });
+  const count = ramadanCompletedSurahs.size;
+  if (ramadanCompletedCount) ramadanCompletedCount.textContent = currentLanguage === "nl" ? `${count} / 114 Surahs voltooid` : currentLanguage === "fr" ? `${count} / 114 sourates terminées` : currentLanguage === "ar" ? `${count} / ١١٤ سورة مكتملة` : `${count} / 114 Surahs completed`;
+  if (ramadanProgressFill) ramadanProgressFill.style.width = `${count / 114 * 100}%`;
+}
+async function toggleRamadanSurah(number) {
+  if (!currentUser) return;
+  const wasDone = ramadanCompletedSurahs.has(number);
+  if (wasDone) ramadanCompletedSurahs.delete(number); else ramadanCompletedSurahs.add(number);
+  renderRamadanChecklist();
+  const id = String(number).padStart(3, "0");
+  try {
+    await setDoc(doc(db, "users", currentUser.uid, "ramadanSurahs", id), {
+      surahNumber: number, completed: !wasDone, updatedAt: serverTimestamp()
+    }, { merge: true });
+    if (currentLobbyId) {
+      await setDoc(doc(db, "lobbies", currentLobbyId, "members", currentUser.uid), {
+        ramadanCompletedSurahs: [...ramadanCompletedSurahs], ramadanCompletedCount: ramadanCompletedSurahs.size,
+        ramadanMode: true, progressUpdatedAt: serverTimestamp()
+      }, { merge: true });
+    }
+  } catch (error) {
+    if (wasDone) ramadanCompletedSurahs.add(number); else ramadanCompletedSurahs.delete(number);
+    renderRamadanChecklist();
+    if (ramadanStatus) ramadanStatus.textContent = `Could not save this Surah: ${error.message}`;
+  }
+}
+function subscribeRamadanChecklist() {
+  if (!currentUser) return;
+  if (ramadanChecklistUnsubscribe) ramadanChecklistUnsubscribe();
+  const ref = collection(db, "users", currentUser.uid, "ramadanSurahs");
+  ramadanChecklistUnsubscribe = onSnapshot(ref, snapshot => {
+    ramadanCompletedSurahs = new Set(snapshot.docs.filter(d => d.data().completed).map(d => Number(d.data().surahNumber)));
+    renderRamadanChecklist();
+  }, error => {
+    if (ramadanStatus) ramadanStatus.textContent = `Could not load saved checklist: ${error.message}`;
+  });
+}
+async function startRamadanRace() {
+  if (!currentUser) return;
+  ramadanRaceBtn.disabled = true;
+  try {
+    let code, exists = true;
+    while (exists) {
+      code = generateLobbyCode();
+      exists = (await getDoc(doc(db, "lobbies", code))).exists();
+    }
+    await setDoc(doc(db, "lobbies", code), {
+      code, ownerId: currentUser.uid, ownerName: profileUsername || currentUser.displayName || "Player",
+      status: "waiting", quranSurahNumber: 0, quranSurahName: "Full Quran",
+      quranRiwayah: preferredRiwayah || "hafs", startingAyah: 1,
+      ramadanMode: true, raceType: "ramadan-full-quran", createdAt: serverTimestamp()
+    });
+    await setDoc(doc(db, "lobbies", code, "members", currentUser.uid), {
+      username: profileUsername || currentUser.displayName || "Player",
+      photoURL: currentUser.photoURL || "", joinedAt: serverTimestamp(),
+      ramadanMode: true, ramadanCompletedSurahs: [...ramadanCompletedSurahs],
+      ramadanCompletedCount: ramadanCompletedSurahs.size, progressWords: 0
+    });
+    ramadanMode = true;
+    renderRamadanProgress();
+    openLobby(code);
+    showDashboardView("home");
+    if (ramadanStatus) ramadanStatus.textContent = `Ramadan race lobby ${code} created. Share the code, then start the race.`;
+  } catch (error) {
+    if (ramadanStatus) ramadanStatus.textContent = `Could not create Ramadan race: ${error.message}`;
+  } finally { ramadanRaceBtn.disabled = false; }
+}
+
 // Dashboard navigation
 function showDashboardView(view) {
+  document.body.classList.toggle("ramadan-focus", view === "ramadan");
   homeView.hidden = view !== "home";
   quranView.hidden = view !== "quran";
   ramadanView.hidden = view !== "ramadan";
@@ -993,17 +1105,29 @@ function showDashboardView(view) {
 }
 document.getElementById("show-home-btn").addEventListener("click", () => showDashboardView("home"));
 document.getElementById("show-quran-btn").addEventListener("click", () => showDashboardView("quran"));
-document.getElementById("show-ramadan-btn").addEventListener("click", () => { showDashboardView("ramadan"); renderRamadanProgress(); });
+document.getElementById("show-ramadan-btn").addEventListener("click", () => {
+  ramadanMode = true;
+  renderRamadanProgress();
+  showDashboardView("ramadan");
+  document.body.classList.add("ramadan-mode");
+  subscribeRamadanChecklist();
+});
+ramadanExitBtn?.addEventListener("click", () => {
+  ramadanMode = false;
+  document.body.classList.remove("ramadan-focus");
+  renderRamadanProgress();
+  showDashboardView("home");
+});
+ramadanRaceBtn?.addEventListener("click", startRamadanRace);
 document.getElementById("show-history-btn").addEventListener("click", () => showDashboardView("history"));
 document.getElementById("show-settings-btn").addEventListener("click", () => showDashboardView("settings"));
 document.getElementById("show-lobbies-btn").addEventListener("click", () => { showDashboardView("home"); document.getElementById("lobby-section").scrollIntoView({behavior:"smooth", block:"center"}); });
 continueBtn.addEventListener("click", () => { welcomeScreen.hidden = true; appHome.hidden = false; });
 
 function renderRamadanProgress() {
-  if (ramadanProgressValue) ramadanProgressValue.textContent = `${ramadanWordProgress.toLocaleString()} words`;
-  if (ramadanProgressFill) ramadanProgressFill.style.width = `${Math.min(100, ramadanWordProgress / 6236 * 100)}%`;
-  if (ramadanToggleBtn) ramadanToggleBtn.textContent = ramadanMode ? "☾ Ramadan mode is ON — turn off" : "🌙 Activate Ramadan mode";
   document.body.classList.toggle("ramadan-mode", ramadanMode);
+  if (ramadanToggleBtn) ramadanToggleBtn.textContent = ramadanMode ? "☾ Ramadan mode is ON — turn off" : "🌙 Activate Ramadan mode";
+  renderRamadanChecklist();
 }
 async function persistRamadanProgress() {
   if (!currentUser || progressSavePending) return;
@@ -1220,13 +1344,15 @@ const UI_TEXT = {
     "login-heading":"Welkom!", "login-description":"Log in om je Quran-reis met vrienden te beginnen.",
     "login-btn":"Doorgaan met Google", "show-home-btn":"Start", "show-history-btn":"Geschiedenis", "show-settings-btn":"Instellingen", "show-lobbies-btn":"Competities", "logout-btn":"Uitloggen",
     "continue-btn":"VERDERGAAN", "continue-reading-btn":"Verder lezen", "create-lobby-btn":"＋ Lobby maken", "join-lobby-btn":"Deelnemen", "start-personal-reading-btn":"Begin met lezen", "save-username-btn":"Gebruikersnaam opslaan", "save-riwayah-btn":"Leesvoorkeur opslaan",
-    "start-mic-btn":"🎙 Microfoon starten", "stop-mic-btn":"Microfoon stoppen", "save-surah-btn":"Quran-instellingen opslaan", "start-competition-btn":"Competitie starten", "leave-lobby-btn":"Lobby verlaten", "result-close-btn":"Verdergaan", "header-tagline":"Lees Quran. Daag elkaar uit. Groei samen.", "welcome-title":"Welkom bij Quran Competition", "welcome-description":"Lees de Quran, bewaar je voortgang en speel met familie en vrienden.", "continue-heading":"Verder lezen", "continue-description":"Ga verder waar je gebleven was.", "create-lobby-heading":"Maak een lobby", "create-lobby-description":"Start een nieuwe competitie en nodig familie of vrienden uit.", "join-lobby-heading":"Word lid van een lobby", "join-lobby-description":"Vul de code van zes tekens van je vriend in.", "read-quran-heading":"Lees de Quran", "personal-surah-label":"Kies een Surah of de volledige Quran", "personal-riwayah-label":"Kies je riwayah", "personal-riwayah-note":"Ayahnummering kan verschillen per riwayah. Je keuze wordt bij elke leessessie bewaard.", "personal-start-label":"Begin-ayah", "history-heading":"Leesgeschiedenis", "history-description":"Je opgeslagen sessies blijven aan je account gekoppeld.", "settings-heading":"Instellingen", "username-label":"Gebruikersnaam", "reading-preferences-heading":"Leesvoorkeuren", "default-riwayah-label":"Standaard riwayah", "lobby-heading":"Jouw lobby", "share-code-text":"Deel deze code met je vrienden:", "players-heading":"Spelers", "competition-settings-heading":"Competitie-instellingen", "lobby-surah-label":"Kies een Surah of de volledige Quran", "lobby-riwayah-label":"Riwayah van de competitie", "lobby-riwayah-note":"Alle spelers in deze lobby lezen dezelfde riwayah.", "lobby-start-label":"Begin-ayah", "legend-correct":"🟢 Correct herkend", "legend-wrong":"🔴 Uitspraak controleren", "legend-unchecked":"⚪ Nog niet gecontroleerd", "competition-started-heading":"☪ Competitie gestart!"
+    "start-mic-btn":"🎙 Microfoon starten", "stop-mic-btn":"Microfoon stoppen", "save-surah-btn":"Quran-instellingen opslaan", "start-competition-btn":"Competitie starten", "leave-lobby-btn":"Lobby verlaten", "result-close-btn":"Verdergaan", "header-tagline":"Lees Quran. Daag elkaar uit. Groei samen.", "welcome-title":"Welkom bij Quran Competition", "welcome-description":"Lees de Quran, bewaar je voortgang en speel met familie en vrienden.", "continue-heading":"Verder lezen", "continue-description":"Ga verder waar je gebleven was.", "create-lobby-heading":"Maak een lobby", "create-lobby-description":"Start een nieuwe competitie en nodig familie of vrienden uit.", "join-lobby-heading":"Word lid van een lobby", "join-lobby-description":"Vul de code van zes tekens van je vriend in.", "read-quran-heading":"Lees de Quran", "personal-surah-label":"Kies een Surah of de volledige Quran", "personal-riwayah-label":"Kies je riwayah", "personal-riwayah-note":"Ayahnummering kan verschillen per riwayah. Je keuze wordt bij elke leessessie bewaard.", "personal-start-label":"Begin-ayah", "history-heading":"Leesgeschiedenis", "history-description":"Je opgeslagen sessies blijven aan je account gekoppeld.", "settings-heading":"Instellingen", "username-label":"Gebruikersnaam", "reading-preferences-heading":"Leesvoorkeuren", "default-riwayah-label":"Standaard riwayah", "lobby-heading":"Jouw lobby", "share-code-text":"Deel deze code met je vrienden:", "players-heading":"Spelers", "competition-settings-heading":"Competitie-instellingen", "lobby-surah-label":"Kies een Surah of de volledige Quran", "lobby-riwayah-label":"Riwayah van de competitie", "lobby-riwayah-note":"Alle spelers in deze lobby lezen dezelfde riwayah.", "lobby-start-label":"Begin-ayah", "legend-correct":"🟢 Correct herkend", "legend-wrong":"🔴 Uitspraak controleren", "legend-unchecked":"⚪ Nog niet gecontroleerd", "competition-started-heading":"☪ Competitie gestart!",
+     "show-quran-btn":"Quran", "show-ramadan-btn":"🌙 Ramadan", "ramadan-heading":"Ramadan Quran-tracker", "ramadan-description":"Vink elke Surah aan wanneer je die hebt gelezen. Je voortgang wordt opgeslagen.", "ramadan-race-btn":"🌙 Start een Ramadan-race: volledige Quran", "ramadan-exit-btn":"← Terug", "ramadan-status":"Je voortgang wordt opgeslagen.", "ramadan-completed-count":"0 / 114 Surahs voltooid", "quran-tab-heading":"De Quran", "start-competition-btn":"Competitie starten", "lobby-status":"Lobbystatus",
   },
   en: {
     "login-heading":"Welcome!", "login-description":"Log in to start your Quran journey with friends.",
     "login-btn":"Continue with Google", "show-home-btn":"Home", "show-history-btn":"History", "show-settings-btn":"Settings", "show-lobbies-btn":"Competitions", "logout-btn":"Log out",
     "continue-btn":"CONTINUE", "continue-reading-btn":"Continue reading", "create-lobby-btn":"＋ Create Lobby", "join-lobby-btn":"Join Lobby", "start-personal-reading-btn":"Start reading", "save-username-btn":"Save username", "save-riwayah-btn":"Save reading preference",
-    "start-mic-btn":"🎙 Start microphone", "stop-mic-btn":"Stop microphone", "save-surah-btn":"Save Quran settings", "start-competition-btn":"Start competition", "leave-lobby-btn":"Leave Lobby", "result-close-btn":"Continue", "header-tagline":"Read Quran. Compete. Improve together.", "welcome-title":"Welcome to Quran Competition", "welcome-description":"Read the Quran, save your progress and compete with family and friends.", "continue-heading":"Continue reading", "continue-description":"Pick up where you last stopped.", "create-lobby-heading":"Create a lobby", "create-lobby-description":"Start a new competition and invite your family or friends.", "join-lobby-heading":"Join a lobby", "join-lobby-description":"Enter the six-character code from your friend.", "read-quran-heading":"Read the Quran", "personal-surah-label":"Choose a Surah or the full Quran", "personal-riwayah-label":"Choose your Riwayah", "personal-riwayah-note":"Ayah numbering can differ between riwayat. Your selection is saved with each reading session.", "personal-start-label":"Starting Ayah", "history-heading":"Reading history", "history-description":"Your saved sessions stay linked to your account.", "settings-heading":"Settings", "username-label":"Username", "reading-preferences-heading":"Reading preferences", "default-riwayah-label":"Default Riwayah", "lobby-heading":"Your Lobby", "share-code-text":"Share this code with your friends:", "players-heading":"Players", "competition-settings-heading":"Competition settings", "lobby-surah-label":"Choose a Surah or the full Quran", "lobby-riwayah-label":"Competition Riwayah", "lobby-riwayah-note":"All players in this lobby will read the same riwayah.", "lobby-start-label":"Starting Ayah", "legend-correct":"🟢 Recognised correctly", "legend-wrong":"🔴 Check pronunciation", "legend-unchecked":"⚪ Not checked yet", "competition-started-heading":"☪ Competition Started!"
+    "start-mic-btn":"🎙 Start microphone", "stop-mic-btn":"Stop microphone", "save-surah-btn":"Save Quran settings", "start-competition-btn":"Start competition", "leave-lobby-btn":"Leave Lobby", "result-close-btn":"Continue", "header-tagline":"Read Quran. Compete. Improve together.", "welcome-title":"Welcome to Quran Competition", "welcome-description":"Read the Quran, save your progress and compete with family and friends.", "continue-heading":"Continue reading", "continue-description":"Pick up where you last stopped.", "create-lobby-heading":"Create a lobby", "create-lobby-description":"Start a new competition and invite your family or friends.", "join-lobby-heading":"Join a lobby", "join-lobby-description":"Enter the six-character code from your friend.", "read-quran-heading":"Read the Quran", "personal-surah-label":"Choose a Surah or the full Quran", "personal-riwayah-label":"Choose your Riwayah", "personal-riwayah-note":"Ayah numbering can differ between riwayat. Your selection is saved with each reading session.", "personal-start-label":"Starting Ayah", "history-heading":"Reading history", "history-description":"Your saved sessions stay linked to your account.", "settings-heading":"Settings", "username-label":"Username", "reading-preferences-heading":"Reading preferences", "default-riwayah-label":"Default Riwayah", "lobby-heading":"Your Lobby", "share-code-text":"Share this code with your friends:", "players-heading":"Players", "competition-settings-heading":"Competition settings", "lobby-surah-label":"Choose a Surah or the full Quran", "lobby-riwayah-label":"Competition Riwayah", "lobby-riwayah-note":"All players in this lobby will read the same riwayah.", "lobby-start-label":"Starting Ayah", "legend-correct":"🟢 Recognised correctly", "legend-wrong":"🔴 Check pronunciation", "legend-unchecked":"⚪ Not checked yet", "competition-started-heading":"☪ Competition Started!",
+     "show-quran-btn":"Quran", "show-ramadan-btn":"🌙 Ramadan", "ramadan-heading":"Ramadan Quran tracker", "ramadan-description":"Tick each Surah when you have finished reading it. Your progress is saved to your account.", "ramadan-race-btn":"🌙 Start a Ramadan race: full Quran", "ramadan-exit-btn":"← Back", "ramadan-status":"Your progress is saved to your account.", "ramadan-completed-count":"0 / 114 Surahs completed", "quran-tab-heading":"The Quran", "start-competition-btn":"Start competition",
   },
   ar: {
     "login-heading":"مرحباً!", "login-description":"سجّل الدخول لبدء رحلتك مع القرآن وأصدقائك.",
@@ -1234,7 +1360,8 @@ const UI_TEXT = {
     "continue-btn":"متابعة", "continue-reading-btn":"متابعة القراءة", "create-lobby-btn":"＋ إنشاء مجموعة", "join-lobby-btn":"الانضمام", "start-personal-reading-btn":"ابدأ القراءة", "save-username-btn":"حفظ الاسم", "save-riwayah-btn":"حفظ تفضيل القراءة",
     "start-mic-btn":"🎙 تشغيل الميكروفون", "stop-mic-btn":"إيقاف الميكروفون", "save-surah-btn":"حفظ إعدادات القرآن", "start-competition-btn":"بدء المسابقة", "leave-lobby-btn":"مغادرة المجموعة", "result-close-btn":"متابعة",
     "header-tagline":"اقرأ القرآن. تنافس. وتقدّم معاً.", "welcome-title":"مرحباً بك في مسابقة القرآن", "welcome-description":"اقرأ القرآن واحفظ تقدمك وتنافس مع العائلة والأصدقاء.",
-    "continue-heading":"متابعة القراءة", "continue-description":"تابع من حيث توقفت.", "create-lobby-heading":"إنشاء مجموعة", "create-lobby-description":"ابدأ مسابقة وادعُ العائلة أو الأصدقاء.", "join-lobby-heading":"الانضمام إلى مجموعة", "join-lobby-description":"أدخل الرمز المكوّن من ستة أحرف.", "read-quran-heading":"اقرأ القرآن", "personal-surah-label":"اختر سورة أو القرآن كاملاً", "personal-riwayah-label":"اختر الرواية", "personal-start-label":"آية البداية", "history-heading":"سجل القراءة", "history-description":"جلساتك المحفوظة مرتبطة بحسابك.", "settings-heading":"الإعدادات", "username-label":"اسم المستخدم", "reading-preferences-heading":"تفضيلات القراءة", "default-riwayah-label":"الرواية الافتراضية", "lobby-heading":"مجموعتك", "share-code-text":"شارك هذا الرمز مع أصدقائك:", "players-heading":"اللاعبون", "competition-settings-heading":"إعدادات المسابقة", "lobby-surah-label":"اختر سورة أو القرآن كاملاً", "lobby-riwayah-label":"رواية المسابقة", "lobby-start-label":"آية البداية", "legend-correct":"🟢 تم التعرف", "legend-wrong":"🔴 تحقق من النطق", "legend-unchecked":"⚪ لم يتم التحقق", "competition-started-heading":"☪ بدأت المسابقة!"
+    "continue-heading":"متابعة القراءة", "continue-description":"تابع من حيث توقفت.", "create-lobby-heading":"إنشاء مجموعة", "create-lobby-description":"ابدأ مسابقة وادعُ العائلة أو الأصدقاء.", "join-lobby-heading":"الانضمام إلى مجموعة", "join-lobby-description":"أدخل الرمز المكوّن من ستة أحرف.", "read-quran-heading":"اقرأ القرآن", "personal-surah-label":"اختر سورة أو القرآن كاملاً", "personal-riwayah-label":"اختر الرواية", "personal-start-label":"آية البداية", "history-heading":"سجل القراءة", "history-description":"جلساتك المحفوظة مرتبطة بحسابك.", "settings-heading":"الإعدادات", "username-label":"اسم المستخدم", "reading-preferences-heading":"تفضيلات القراءة", "default-riwayah-label":"الرواية الافتراضية", "lobby-heading":"مجموعتك", "share-code-text":"شارك هذا الرمز مع أصدقائك:", "players-heading":"اللاعبون", "competition-settings-heading":"إعدادات المسابقة", "lobby-surah-label":"اختر سورة أو القرآن كاملاً", "lobby-riwayah-label":"رواية المسابقة", "lobby-start-label":"آية البداية", "legend-correct":"🟢 تم التعرف", "legend-wrong":"🔴 تحقق من النطق", "legend-unchecked":"⚪ لم يتم التحقق", "competition-started-heading":"☪ بدأت المسابقة!",
+     "show-quran-btn":"القرآن", "show-ramadan-btn":"🌙 رمضان", "ramadan-heading":"متابعة القرآن في رمضان", "ramadan-description":"ضع علامة على كل سورة بعد إتمام قراءتها. يتم حفظ تقدمك في حسابك.", "ramadan-race-btn":"🌙 ابدأ سباق رمضان: القرآن كاملاً", "ramadan-exit-btn":"← رجوع", "ramadan-status":"يتم حفظ تقدمك في حسابك.", "ramadan-completed-count":"٠ / ١١٤ سورة مكتملة", "quran-tab-heading":"القرآن",
   },
   fr: {
     "login-heading":"Bienvenue !", "login-description":"Connectez-vous pour commencer votre parcours du Coran avec vos amis.",
@@ -1243,6 +1370,45 @@ const UI_TEXT = {
     "start-mic-btn":"🎙 Démarrer le micro", "stop-mic-btn":"Arrêter le micro", "save-surah-btn":"Enregistrer les réglages du Coran", "start-competition-btn":"Démarrer la compétition", "leave-lobby-btn":"Quitter le salon", "result-close-btn":"Continuer", "header-tagline":"Lisez le Coran. Jouez ensemble. Progressez.", "welcome-title":"Bienvenue dans Quran Competition", "welcome-description":"Lisez le Coran, sauvegardez votre progression et jouez avec votre famille et vos amis.", "continue-heading":"Continuer la lecture", "continue-description":"Reprenez là où vous vous êtes arrêté.", "create-lobby-heading":"Créer un salon", "create-lobby-description":"Lancez une compétition et invitez votre famille ou vos amis.", "join-lobby-heading":"Rejoindre un salon", "join-lobby-description":"Entrez le code à six caractères de votre ami.", "read-quran-heading":"Lire le Coran", "personal-surah-label":"Choisissez une sourate ou le Coran complet", "personal-riwayah-label":"Choisissez votre riwaya", "personal-riwayah-note":"La numérotation des ayats peut varier selon la riwaya. Votre choix est sauvegardé avec chaque session.", "personal-start-label":"Ayah de départ", "history-heading":"Historique de lecture", "history-description":"Vos sessions sauvegardées restent liées à votre compte.", "settings-heading":"Paramètres", "username-label":"Nom d'utilisateur", "reading-preferences-heading":"Préférences de lecture", "default-riwayah-label":"Riwaya par défaut", "lobby-heading":"Votre salon", "share-code-text":"Partagez ce code avec vos amis :", "players-heading":"Joueurs", "competition-settings-heading":"Paramètres de compétition", "lobby-surah-label":"Choisissez une sourate ou le Coran complet", "lobby-riwayah-label":"Riwaya de la compétition", "lobby-riwayah-note":"Tous les joueurs de ce salon liront la même riwaya.", "lobby-start-label":"Ayah de départ", "legend-correct":"🟢 Correctement reconnu", "legend-wrong":"🔴 Vérifier la prononciation", "legend-unchecked":"⚪ Pas encore vérifié", "competition-started-heading":"☪ Compétition commencée !"
   }
 };
+
+// Fill remaining interface strings in every supported language so changing language
+// does not leave English-only labels behind.
+const EXTRA_UI_TEXT = {
+  nl: {
+    "login-heading":"Welkom!","login-description":"Log in om je Quran-reis met vrienden te beginnen.","quran-tab-heading":"De Quran",
+    "history-heading":"Leesgeschiedenis","settings-heading":"Instellingen","lobby-heading":"Jouw lobby","players-heading":"Spelers",
+    "competition-settings-heading":"Competitie-instellingen","lobby-surah-label":"Kies een Surah of de volledige Quran",
+    "lobby-riwayah-label":"Riwayah van de competitie","lobby-riwayah-note":"Alle spelers in deze lobby lezen dezelfde riwayah.",
+    "lobby-start-label":"Begin-ayah","legend-correct":"🟢 Correct herkend","legend-wrong":"🔴 Uitspraak controleren",
+    "legend-unchecked":"⚪ Nog niet gecontroleerd","competition-started-heading":"☪ Competitie gestart!"
+  },
+  en: {
+    "login-heading":"Welcome!","login-description":"Log in to start your Quran journey with friends.","quran-tab-heading":"The Quran","personal-riwayah-note":"Ayah numbering can differ between riwayat. Your selection is saved with each reading session.","ramadan-exit-btn":"← Back","ramadan-heading":"Ramadan Quran tracker","ramadan-description":"Tick each Surah when you have finished reading it. Your progress is saved to your account.","ramadan-race-btn":"🌙 Start a Ramadan race: full Quran","ramadan-status":"Your progress is saved to your account.",
+    "history-heading":"Reading history","settings-heading":"Settings","lobby-heading":"Your Lobby","players-heading":"Players",
+    "competition-settings-heading":"Competition settings","lobby-surah-label":"Choose a Surah or the full Quran",
+    "lobby-riwayah-label":"Competition Riwayah","lobby-riwayah-note":"All players in this lobby will read the same riwayah.",
+    "lobby-start-label":"Starting Ayah","legend-correct":"🟢 Recognised correctly","legend-wrong":"🔴 Check pronunciation",
+    "legend-unchecked":"⚪ Not checked yet","competition-started-heading":"☪ Competition Started!"
+  },
+  fr: {
+    "login-heading":"Bienvenue !","login-description":"Connectez-vous pour commencer votre parcours du Coran avec vos amis.","quran-tab-heading":"Le Coran","show-quran-btn":"Coran","show-ramadan-btn":"🌙 Ramadan","ramadan-exit-btn":"← Retour","ramadan-heading":"Suivi du Coran pendant le Ramadan","ramadan-description":"Cochez chaque sourate lorsque vous avez terminé sa lecture. Votre progression est sauvegardée.","ramadan-race-btn":"🌙 Lancer une course du Ramadan : Coran complet","ramadan-status":"Votre progression est sauvegardée.","ramadan-completed-count":"0 / 114 sourates terminées","personal-riwayah-note":"La numérotation des ayats peut varier selon la riwaya. Votre choix est sauvegardé avec chaque session.",
+    "history-heading":"Historique de lecture","settings-heading":"Paramètres","lobby-heading":"Votre salon","players-heading":"Joueurs",
+    "competition-settings-heading":"Paramètres de compétition","lobby-surah-label":"Choisissez une sourate ou le Coran complet",
+    "lobby-riwayah-label":"Riwaya de la compétition","lobby-riwayah-note":"Tous les joueurs de ce salon liront la même riwaya.",
+    "lobby-start-label":"Ayah de départ","legend-correct":"🟢 Reconnu correctement","legend-wrong":"🔴 Vérifier la prononciation",
+    "legend-unchecked":"⚪ Pas encore vérifié","competition-started-heading":"☪ Compétition commencée !"
+  },
+  ar: {
+    "login-heading":"مرحباً!","login-description":"سجّل الدخول لبدء رحلتك مع القرآن وأصدقائك.","quran-tab-heading":"القرآن","personal-riwayah-note":"قد يختلف ترقيم الآيات حسب الرواية. يتم حفظ اختيارك مع كل جلسة قراءة.","ramadan-exit-btn":"← رجوع","ramadan-heading":"متابعة القرآن في رمضان","ramadan-description":"ضع علامة على كل سورة بعد إتمام قراءتها. يتم حفظ تقدمك في حسابك.","ramadan-race-btn":"🌙 ابدأ سباق رمضان: القرآن كاملاً","ramadan-status":"يتم حفظ تقدمك في حسابك.","ramadan-completed-count":"٠ / ١١٤ سورة مكتملة",
+    "history-heading":"سجل القراءة","settings-heading":"الإعدادات","lobby-heading":"مجموعتك","players-heading":"اللاعبون",
+    "competition-settings-heading":"إعدادات المسابقة","lobby-surah-label":"اختر سورة أو القرآن كاملاً",
+    "lobby-riwayah-label":"رواية المسابقة","lobby-riwayah-note":"سيقرأ جميع اللاعبين في هذه المجموعة بالرواية نفسها.",
+    "lobby-start-label":"آية البداية","legend-correct":"🟢 تم التعرف بشكل صحيح","legend-wrong":"🔴 تحقق من النطق",
+    "legend-unchecked":"⚪ لم يتم التحقق بعد","competition-started-heading":"☪ بدأت المسابقة!"
+  }
+};
+for (const language of Object.keys(UI_TEXT)) UI_TEXT[language] = { ...EXTRA_UI_TEXT[language], ...UI_TEXT[language] };
+
 function applyLanguage(language) {
   currentLanguage = UI_TEXT[language] ? language : "nl";
   localStorage.setItem("quran-language", currentLanguage);
@@ -1253,6 +1419,16 @@ function applyLanguage(language) {
   for (const [key, value] of Object.entries(dictionary)) {
     const element = document.getElementById(key);
     if (element) element.textContent = value;
+  }
+  const placeholders = {
+    nl: { "lobby-code-input":"Voer lobbycode in", "new-username":"Kies een gebruikersnaam" },
+    en: { "lobby-code-input":"Enter lobby code", "new-username":"Choose a username" },
+    fr: { "lobby-code-input":"Saisir le code du salon", "new-username":"Choisir un pseudo" },
+    ar: { "lobby-code-input":"أدخل رمز المجموعة", "new-username":"اختر اسم مستخدم" }
+  };
+  for (const [id, value] of Object.entries(placeholders[currentLanguage] || {})) {
+    const element = document.getElementById(id);
+    if (element) element.placeholder = value;
   }
   if (resultOverlay && !resultOverlay.hidden) {
     resultCloseBtn.textContent = dictionary["result-close-btn"];
@@ -1316,6 +1492,9 @@ onAuthStateChanged(auth, async user => {
 
   } else {
     if (unsubscribeHistory) { unsubscribeHistory(); unsubscribeHistory = null; }
+    if (ramadanChecklistUnsubscribe) { ramadanChecklistUnsubscribe(); ramadanChecklistUnsubscribe = null; }
+    ramadanCompletedSurahs = new Set();
+    document.body.classList.remove("ramadan-mode", "ramadan-focus");
     loginSection.hidden = false;
     dashboard.hidden = true;
     preferredRiwayah = "hafs";
