@@ -265,8 +265,18 @@ async function loadRiwayahDataset(riwayah = "hafs") {
 function getAyahWords(dataset, surah, ayahNumber) {
   const index = surah.first_ayah + ayahNumber - 1;
   const from = dataset.ayah_starts[index];
-  const to = dataset.ayah_starts[index + 1];
-  if (!Number.isInteger(from) || !Number.isInteger(to) || to < from) {
+  // ayah_starts stores the starting word of each ayah. The final ayah
+  // has no following start entry, so its end is the end of dataset.words.
+  const to = dataset.ayah_starts[index + 1] ?? dataset.words.length;
+  if (
+    !Number.isInteger(index) ||
+    index < 0 ||
+    !Number.isInteger(from) ||
+    !Number.isInteger(to) ||
+    from < 0 ||
+    to < from ||
+    to > dataset.words.length
+  ) {
     throw new Error(`Could not find ${surah.name_en} ${ayahNumber} in this riwayah.`);
   }
   return dataset.words.slice(from, to);
